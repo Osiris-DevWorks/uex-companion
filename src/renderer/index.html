@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UEX Companion</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="theme-odw.css">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brandblock">
+      <div class="brand">UEX Companion</div>
+      <div class="tagline">Smarter listings for the UEX marketplace</div>
+    </div>
+    <button id="tourbtn" class="b sm" title="Replay the guided tour (and set up your UEX keys)">Tutorial</button>
+    <div id="envbox">
+      <div class="envlabel">Posting to</div>
+      <button id="envbtn" class="env sandbox" title="Click to switch between sandbox and live">SANDBOX</button>
+      <div class="small muted" id="envhelp"></div>
+    </div>
+  </header>
+  <nav id="nav">
+    <button class="navbtn" data-view="wizard">Listing wizard</button>
+    <button class="navbtn" data-view="blueprints">Blueprints</button>
+    <button class="navbtn" data-view="listings">Listings</button>
+    <button class="navbtn" data-view="live">Live posts</button>
+    <button class="navbtn" data-view="deals">Deals</button>
+    <button class="navbtn" data-view="tables">Pricing tables</button>
+    <button class="navbtn" data-view="log">Post log</button>
+    <button class="navbtn" data-view="settings">Settings</button>
+  </nav>
+  <main id="main"></main>
+  <footer id="foot">
+    <img class="odwlogo" src="assets/osiris-devworks.png" alt="Osiris DevWorks">
+    <div class="spacer"></div>
+    <div class="statusline" id="statusline"></div>
+  </footer>
+</div>
+<div id="toast" class="toast hidden"></div>
+<div id="modal" class="modal hidden"><div class="modalbox" id="modalbox"></div></div>
+<script src="../core/pricing.js"></script>
+<script src="../core/presets.js"></script>
+<script src="../core/crafting.js"></script>
+<script src="../core/minerals.js"></script>
+<script src="../core/valuation.js"></script>
+<script src="../core/margin.js"></script>
+<script src="../core/listing.js"></script>
+<script src="../core/sales.js"></script>
+<script src="../core/deals.js"></script>
+<script src="../core/csv.js"></script>
+<script src="../core/compose.js"></script>
+<script src="../core/blueprints.js"></script>
+<script src="ui.js"></script>
+<script src="tables.js"></script>
+<script src="composer.js"></script>
+<script src="imagein.js"></script>
+<script src="market.js"></script>
+<script src="craft.js"></script>
+<script src="crafted.js"></script>
+<script src="views.js"></script>
+<script src="wizard.js"></script>
+<script src="blueprints.js"></script>
+<script src="deals.js"></script>
+<script src="update.js"></script>
+<script src="tour.js"></script>
+<script src="mock.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,646 @@
+/* Deals tab: your open UEX negotiations, their chat, and replies (core/deals.js). Accepting, closing and the deal
+ * value have no API, so "Open chat on UEX" sends you to the website for those. Every reply shows its exact text and
+ * asks for confirmation before it goes to UEX; replies are never retried.
+ *
+ * S.deals = { rows (open deals), msgs: { id: [messages] }, seen: { id: date_modified when its messages were read },
+ * at, error, busy }. refresh() re-reads the deal list and fetches messages only for deals with new activity, so the
+ * background refresh (every few minutes, app.js) costs one call when nothing changed. */
+(function () {
+  'use strict';
+  const h = ui.h, D = UEX.deals, L = UEX.listing, P = UEX.pricing;
+  const REFRESH_MS = 5 * 60000;
+  // UEX never closes a deal nobody finished, so years of dead ones count as open. Messages are read in the
+  // background only for deals with activity in the last ACTIVE_DAYS; older ones load when you open them.
+  const ACTIVE_DAYS = 30;
+  let selected = null, running = null, listing = null, timer = null, filter = 'all', showOld = false, showHidden = false;
+  const active = function (d) { return Date.now() - d.modified < ACTIVE_DAYS * 86400000; };
+  /** Redraws the tab when it is showing and you are not typing a reply. */
+  function redraw() { if (S.view === 'deals' && !document.querySelector('.dealchat textarea:focus, .dealchat input:focus, .dealchat select:focus')) S.nav('deals'); }
+  // Unsent replies, per deal, kept in localStorage so they survive switching deals or tabs, refreshes and restarts.
+  const DRAFT_KEY = 'uex.dealDrafts';
+  // Hidden deals (Amr 2026-12-02): hide a deal for a while; it comes back when the time is up, or sooner when the
+  // other side writes after you hid it. Kept in localStorage: { id: { until, at } }.
+  const HIDE_KEY = 'uex.dealHidden';
+  const HIDE_FOR = [['3600000', '1 hour'], ['14400000', '4 hours'], ['86400000', '1 day'], ['259200000', '3 days'], ['604800000', '1 week'], ['2592000000', '30 days']];
+  function hiddenAll() { try { return JSON.parse(localStorage.getItem(HIDE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function setHidden(id, ms) {
+    const all = hiddenAll(), now = Date.now();
+    Object.keys(all).forEach(function (k) { if (all[k].until <= now) delete all[k]; });
+    if (ms) all[id] = { until: now + ms, at: now }; else delete all[id];
+    try { localStorage.setItem(HIDE_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ }
+  }
+  /** When a deal's hiding ends (ms), or 0 when it is not hidden. */
+  function hiddenUntil(d) {
+    const x = hiddenAll()[d.id]; if (!x || x.until <= Date.now()) return 0;
+    const msgs = state().msgs[d.id];
+    const theirs = msgs ? msgs.filter(function (m) { return !m.mine && !m.event; }) : null;
+    const lastTheirs = theirs && theirs.length ? theirs[theirs.length - 1].at : 0;
+    if (msgs ? lastTheirs > x.at : d.modified > x.at) return 0; // they wrote since: show it again
+    return x.until;
+  }
+  const shown = function (d) { return !hiddenUntil(d); };
+  /** inbox rows: a deal counts once it has at least one real message (events alone do not); older deals whose
+   *  messages are not read yet stay listed (they load when opened). */
+  const hasMessages = function (r) { return r.turn === 'you' || r.turn === 'them' || (r.turn == null && !active(r)); };
+  function draft(id, text) {
+    let all = {}; try { all = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch (e) { all = {}; }
+    if (text === undefined) return all[id] || '';
+    if (text.trim()) all[id] = text; else delete all[id];
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(all)); } catch (e) { /* storage full: keep going */ }
+    return text;
+  }
+  async function loadMessages(d) {
+    const st = state(), m = await bridge.dealMessages({ hash: d.hash, id: d.id });
+    if (m.ok) { st.msgs[d.id] = D.messages(m.data, d.me); st.seen[d.id] = d.modified; }
+    return m.ok;
+  }
+
+  function state() { return S.deals || (S.deals = { rows: [], msgs: {}, seen: {}, at: 0, error: '' }); }
+
+  /** Re-reads the deal list (one call; the returned promise resolves then), and afterwards, in the background, the
+   *  messages of recently active deals whose activity date moved, redrawing as they arrive. */
+  function refresh() {
+    if (listing) return listing;
+    const st = state();
+    let done;
+    listing = new Promise(function (res) { done = res; });
+    running = (async function () {
+      const r = await bridge.negotiations({});
+      if (!r.ok) { st.error = r.error; st.at = st.at || Date.now(); done(st); return; }
+      st.error = ''; st.rows = D.openDeals(r.data); st.at = Date.now();
+      const open = {}; st.rows.forEach(function (d) { open[d.id] = true; });
+      Object.keys(st.msgs).forEach(function (k) { if (!open[k]) { delete st.msgs[k]; delete st.seen[k]; } });
+      done(st);
+      const todo = st.rows.filter(function (d) { return active(d) && !(st.msgs[d.id] && st.seen[d.id] === d.modified); });
+      st.loading = todo.length;
+      for (let i = 0; i < todo.length; i++) {
+        await loadMessages(todo[i]);
+        st.loading = todo.length - i - 1;
+        if (i % 3 === 2 || !st.loading) { badge(); redraw(); }
+      }
+      st.loading = 0;
+      await runAuto();
+    })().catch(function (e) { st.error = e && e.message ? e.message : String(e); done(st); })
+      .finally(function () { running = null; listing = null; badge(); });
+    return listing;
+  }
+
+  /** The nav button shows how many deals wait on your reply. */
+  function badge() {
+    const b = document.querySelector('.navbtn[data-view="deals"]'); if (!b) return;
+    const st = state(), n = D.inbox(st.rows.filter(active).filter(shown), st.msgs).filter(function (d) { return d.turn === 'you'; }).length;
+    let c = b.querySelector('.navcount');
+    if (!n) { if (c) c.remove(); return; }
+    if (!c) { c = h('span', { class: 'navcount' }); b.appendChild(c); }
+    c.textContent = String(n); b.title = n + ' deal(s) waiting on your reply';
+  }
+
+  /** Background refresh while the app is open (needs the secret key). Redraws the tab if it is showing. */
+  const confirmOn = function () { const v = S.settings.confirmDealMessages; return v !== 0 && v !== false; };
+
+  // ---- Auto-responses (Amr 2026-12-03; rules in core/deals.js autoDue): checked after every deal-list refresh (every
+  // 5 minutes while the app is open, every minute on the Deals tab). Rules live in settings.dealRules (off until Amr
+  // turns one on); what has fired is kept in localStorage { "<deal>:<rule>": { theirs, at, ok, error } } so a rule
+  // sends once per silence. Hidden deals are skipped. Auto-responses skip the send confirmation by design; each one
+  // goes into the post log with its rule name. At most one per deal per run.
+  const AUTO_KEY = 'uex.dealAuto';
+  function autoFired(all) {
+    if (all) { try { localStorage.setItem(AUTO_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ } return all; }
+    try { return JSON.parse(localStorage.getItem(AUTO_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+  const clone = function (x) { return JSON.parse(JSON.stringify(x)); };
+  function rules() { return Array.isArray(S.settings.dealRules) ? S.settings.dealRules : clone(D.DEFAULT_RULES); }
+  /** [{ d, rule, due }] for every shown deal with messages loaded that a rule (from `list`) would answer now. */
+  function dueNow(list) {
+    const st = state(), fired = autoFired(), now = Date.now(), out = [];
+    st.rows.filter(function (d) { return shown(d) && st.msgs[d.id]; }).forEach(function (d) {
+      for (const rule of list) {
+        const due = D.autoDue(d, st.msgs[d.id], rule, fired, now);
+        if (due.due) { out.push({ d: d, rule: rule, due: due }); break; }
+      }
+    });
+    return out;
+  }
+  /** The last auto-response sent in a deal: { rule, at, ok, error } or null. */
+  function lastAuto(d) {
+    const fired = autoFired(); let best = null;
+    Object.keys(fired).forEach(function (k) { if (k.split(':')[0] === String(d.id) && (!best || fired[k].at > best.at)) best = fired[k]; });
+    return best;
+  }
+  let autoBusy = false;
+  async function runAuto() {
+    const on = rules().filter(function (r) { return r.enabled && String(r.message || '').trim(); });
+    if (autoBusy || !on.length) return;
+    autoBusy = true;
+    let sent = 0;
+    try {
+      for (const x of dueNow(on)) {
+        const fired = autoFired(), key = D.ruleKey(x.d, x.rule);
+        // Recorded before sending, so an overlapping run or a crash can never send it twice.
+        fired[key] = { theirs: x.due.theirs, at: Date.now(), rule: x.rule.name };
+        autoFired(fired);
+        const text = D.fillTemplate(x.rule.message, x.d, x.rule).trim();
+        const r = await bridge.sendDealMessage({ deal: { id: x.d.id, hash: x.d.hash, title: x.d.title, other: x.d.other }, message: text,
+          production: S.settings.production !== false, auto: x.rule.name || 'auto-response' });
+        const f2 = autoFired();
+        if (f2[key]) { f2[key].ok = r.ok; if (!r.ok) f2[key].error = r.error; autoFired(f2); }
+        if (r.ok) { sent++; await loadMessages(x.d); }
+        else ui.toast('Auto-response to ' + x.d.other + ' not sent: ' + r.error, 'err');
+      }
+    } finally { autoBusy = false; }
+    if (sent) { ui.toast('Sent ' + sent + ' auto-response' + (sent > 1 ? 's' : '') + ' (see Post log).', 'ok'); badge(); redraw(); }
+  }
+
+  /** Editor for the rules. Saving with a rule on shows which deals it would answer right away, and lets you send to
+   *  them or skip them (only later silences count). */
+  function rulesDialog(after) {
+    const list = clone(rules());
+    const box = h('div', { class: 'autorules' });
+    const close = ui.modal(box);
+    draw();
+    function draw() {
+      box.textContent = '';
+      box.appendChild(h('h1', { text: 'Auto-responses' }));
+      box.appendChild(h('p', { class: 'small muted', text: 'A rule posts its message in a deal when your last message has gone unanswered for the number of days you set. It sends once per silence: again only after they write and then go quiet again. Rules run while UEX Companion is open, skip hidden deals, and do not ask for confirmation. Every one goes into the Post log.' }));
+      list.forEach(function (r, i) {
+        const days = h('input', { type: 'number', min: 0.5, step: 0.5, value: r.days, class: 'qty' });
+        days.addEventListener('input', function () { r.days = Number(days.value) || 0; });
+        const role = h('select', { onchange: function () { r.role = role.value; } },
+          [['any', 'selling or buying'], ['seller', 'I am selling'], ['buyer', 'I am buying']].map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
+        role.value = r.role || 'any';
+        const name = h('input', { type: 'text', value: r.name || '' }); name.addEventListener('input', function () { r.name = name.value; });
+        const msg = h('textarea', { rows: 3 }); msg.value = r.message || ''; msg.addEventListener('input', function () { r.message = msg.value; prev(); });
+        const preview = h('div', { class: 'small muted msgpreview' });
+        const sample = { other: 'Bob', title: 'NDB-30 Repeater', price: 400000 };
+        const prev = function () { preview.textContent = 'Example: ' + D.fillTemplate(r.message, sample, r); };
+        prev();
+        box.appendChild(h('div', { class: 'card' },
+          h('div', { class: 'row' }, h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: !!r.enabled, onchange: function (e) { r.enabled = e.currentTarget.checked; } }), 'On'),
+            name, h('div', { class: 'spacer' }), h('button', { class: 'b sm', text: 'Remove', onclick: function () { list.splice(i, 1); draw(); } })),
+          h('div', { class: 'row' }, 'When my last message has had no reply for ', days, ' days, in deals where ', role),
+          msg, h('div', { class: 'small muted', text: 'Placeholders: {name} (the other side), {item}, {days}, {deadline} (one day from sending), {price} (asking price when the deal started).' }),
+          preview));
+      });
+      box.appendChild(h('div', { class: 'row' },
+        h('button', { class: 'b sm', text: 'Add rule', onclick: function () { list.push(Object.assign(clone(D.DEFAULT_RULES[0]), { id: 'r' + Date.now().toString(36), name: 'New rule' })); draw(); } }),
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'b', text: 'Cancel', onclick: function () { close(); } }),
+        h('button', { class: 'b primary', text: 'Save', onclick: save })));
+    }
+    async function save() {
+      const clean = list.filter(function (r) { return String(r.message || '').trim(); });
+      clean.forEach(function (r) { r.days = Math.max(0.5, Number(r.days) || 3); });
+      S.settings.dealRules = clean;
+      await bridge.saveSettings({ settings: { dealRules: clean } });
+      close();
+      const now = dueNow(clean.filter(function (r) { return r.enabled; }));
+      if (now.length) {
+        const pick = await new Promise(function (res) {
+          const c = ui.modal(h('div', {}, h('h1', { text: 'Send to ' + now.length + ' deal(s) now?' }),
+            h('p', { text: 'These deals already match a rule that is on:' }),
+            h('ul', {}, now.map(function (x) { return h('li', { text: x.d.other + ', ' + (L.stripQualitySuffix(x.d.title) || 'listing #' + x.d.idListing) + ': no reply since ' + new Date(x.due.since).toLocaleDateString() + ' (' + (x.rule.name || 'rule') + ')' }); })),
+            h('div', { class: 'row' }, h('div', { class: 'spacer' }),
+              h('button', { class: 'b', text: 'Skip these, only later ones', onclick: function () { c(); res('skip'); } }),
+              h('button', { class: 'b primary danger', text: 'Send now', onclick: function () { c(); res('send'); } }))));
+        });
+        if (pick === 'skip') {
+          const fired = autoFired();
+          now.forEach(function (x) { fired[D.ruleKey(x.d, x.rule)] = { theirs: x.due.theirs, at: Date.now(), rule: x.rule.name, skipped: true }; });
+          autoFired(fired);
+        } else await runAuto();
+      }
+      if (after) after();
+    }
+  }
+
+  /** Background refresh (needs the secret key): every 5 minutes, and while the Deals tab is showing (Amr
+   *  2026-12-02: see replies quickly) the open deal's messages every 30 s and the deal list every minute.
+   *  Redraws only when something changed, and never while you are typing. */
+  let fastTicks = 0;
+  async function fastTick() {
+    if (S.view !== 'deals' || !S.creds || !S.creds.secret) return;
+    const st = state();
+    fastTicks++;
+    const d = selected && st.rows.find(function (x) { return x.id === selected; });
+    const sig = function () { return JSON.stringify(st.rows.map(function (x) { return [x.id, x.modified]; })) + '|' + (d && st.msgs[d.id] ? st.msgs[d.id].length + ':' + (st.msgs[d.id].length ? st.msgs[d.id][st.msgs[d.id].length - 1].id : '') : ''); };
+    const before = sig();
+    if (d) await loadMessages(d);
+    if (fastTicks % 2 === 0) await refresh();
+    if (sig() !== before) { badge(); redraw(); }
+  }
+  function start() {
+    if (timer) return;
+    const tick = function () {
+      if (!S.creds || !S.creds.secret) return;
+      refresh().then(redraw);
+    };
+    tick(); timer = setInterval(tick, REFRESH_MS);
+    setInterval(function () { fastTick().catch(function (e) { ui.logError('deals:fastTick', e); }); }, 30000);
+  }
+
+  const ago = function (t) {
+    if (!t) return '';
+    const s = Math.max(0, (Date.now() - t) / 1000);
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + ' min ago';
+    if (s < 86400) return Math.round(s / 3600) + ' h ago';
+    return Math.round(s / 86400) + ' d ago';
+  };
+  const money = function (v, cur) { return v ? ui.fmt(v) + ' ' + (cur === 'UEC' || !cur ? 'aUEC' : cur) : ''; };
+  const TURN = { you: ['Your turn', 'warn'], new: ['New, no messages', 'warn'], them: ['Waiting on them', ''] };
+
+  async function view(main) {
+    const pane = h('div', { class: 'pane' });
+    main.appendChild(pane);
+    const st = state();
+    if (!S.creds || !S.creds.secret) {
+      pane.appendChild(h('div', { class: 'card' }, h('h1', { text: 'Deals' }),
+        h('p', { text: 'The Deals tab needs your UEX secret key (Settings): UEX only shows your negotiations to it.' })));
+      return;
+    }
+    if (!st.at) {
+      pane.appendChild(h('div', { class: 'muted', text: 'Reading your deals from UEX…' }));
+      await refresh();
+      if (S.view !== 'deals') return;
+    }
+    draw();
+
+    function draw() {
+      pane.textContent = '';
+      const all = st.rows.filter(function (d) { return filter === 'all' || d.role === filter; });
+      const old = all.filter(function (d) { return !active(d); }).length;
+      const visible = showOld ? all : all.filter(active);
+      const hidden = visible.filter(function (d) { return !shown(d); }).length;
+      // Deals nobody has written in yet are left out (Amr 2026-12-02); recent ones appear once their messages are read.
+      const rows = D.inbox(showHidden ? visible : visible.filter(shown), st.msgs).filter(hasMessages);
+      const waiting = rows.filter(function (d) { return d.turn === 'you'; }).length;
+      const refreshBtn = h('button', { class: 'b sm', text: 'Refresh', onclick: async function () {
+        refreshBtn.disabled = true; refreshBtn.textContent = 'Refreshing…'; await refresh(); if (S.view === 'deals') draw();
+      } });
+      const onRules = rules().filter(function (r) { return r.enabled; }).length;
+      const autoBtn = h('button', { class: 'b sm', text: 'Auto-responses' + (onRules ? ' (' + onRules + ' on)' : '') + '…', title: 'Messages sent for you when a deal goes quiet',
+        onclick: function () { rulesDialog(function () { if (S.view === 'deals') draw(); }); } });
+      const roleSel = h('select', { onchange: function () { filter = roleSel.value; draw(); } },
+        [['all', 'Selling and buying'], ['seller', 'Selling'], ['buyer', 'Buying']].map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
+      roleSel.value = filter;
+      const oldChk = h('label', { class: 'chk small', title: 'UEX keeps a deal open until someone closes or aborts it, so old unfinished ones pile up.' },
+        h('input', { type: 'checkbox', checked: showOld, onchange: function (e) { showOld = e.currentTarget.checked; draw(); } }),
+        'Show ' + old + ' with no activity for ' + ACTIVE_DAYS + '+ days');
+      const hidChk = h('label', { class: 'chk small', title: 'Deals you hid for a while. A hidden deal comes back when its time is up or when the other side writes.' },
+        h('input', { type: 'checkbox', checked: showHidden, onchange: function (e) { showHidden = e.currentTarget.checked; draw(); } }),
+        'Show hidden (' + hidden + ')');
+      pane.appendChild(h('div', { class: 'row dealhead' }, h('h1', { text: 'Deals' }),
+        h('span', { class: 'small muted', text: rows.length + ' open, ' + waiting + ' waiting on you' + (st.at ? ' · updated ' + new Date(st.at).toLocaleTimeString() : '') + (st.loading ? ' · reading messages (' + st.loading + ' left)…' : '') }),
+        h('div', { class: 'spacer' }), hidChk, old ? oldChk : null, roleSel, refreshBtn, autoBtn, ui.link('All deals on UEX', D.INBOX_URL)));
+      if (st.error) pane.appendChild(h('div', { class: 'card bad', text: 'Could not read your deals: ' + st.error }));
+      pane.appendChild(h('p', { class: 'small muted', text: 'Replies are sent from here. Accepting, closing a deal and entering the deal value happen on the UEX website: use Open chat on UEX.' }));
+      if (!rows.length) { pane.appendChild(h('div', { class: 'card muted', text: st.loading ? 'Reading messages from UEX…' : hidden && !showHidden ? 'No deals to show (' + hidden + ' hidden).' : old && !showOld ? 'No deals with activity in the last ' + ACTIVE_DAYS + ' days.' : 'No open deals.' })); return; }
+      if (!selected || !rows.some(function (d) { return d.id === selected; })) selected = rows[0].id;
+      const list = h('div', { class: 'deallist' });
+      rows.forEach(function (d) {
+        const t = TURN[d.turn] || ['', ''];
+        const snippet = d.last ? (d.last.mine ? 'You: ' : '') + (d.last.event ? '[' + d.last.event + ']' : d.last.text) : '';
+        list.appendChild(h('div', { class: 'dealitem' + (d.id === selected ? ' sel' : ''), onclick: function () { selected = d.id; draw(); } },
+          h('div', { class: 'row' }, h('b', { text: L.stripQualitySuffix(d.title) || 'Listing #' + d.idListing }), h('div', { class: 'spacer' }),
+            d.unread ? h('span', { class: 'badge bad', text: d.unread + ' unread' }) : null,
+            draft(d.id) ? h('span', { class: 'badge', text: 'Draft' }) : null,
+            hiddenUntil(d) ? h('span', { class: 'badge', text: 'Hidden', title: 'Hidden until ' + new Date(hiddenUntil(d)).toLocaleString() }) : null,
+            t[0] ? h('span', { class: 'badge ' + t[1], text: t[0] }) : null),
+          h('div', { class: 'small muted' }, (d.role === 'seller' ? 'Buyer ' : 'Seller ') + d.other + ' · ' + money(d.price, d.currency) + ' · ' + ago(d.modified)),
+          snippet ? h('div', { class: 'small snippet', text: snippet.length > 120 ? snippet.slice(0, 117) + '…' : snippet }) : null));
+      });
+      const d = rows.find(function (x) { return x.id === selected; });
+      pane.appendChild(h('div', { class: 'dealsgrid' }, list, chat(d)));
+    }
+
+    /** "Hide for…" while shown; "Hidden until … · Unhide" while hidden. */
+    function hideControl(d) {
+      const until = hiddenUntil(d);
+      if (until) return h('span', { class: 'small muted' }, 'Hidden until ' + new Date(until).toLocaleString() + ' ',
+        h('button', { class: 'b sm', text: 'Unhide', onclick: function () { setHidden(d.id, 0); badge(); draw(); } }));
+      const sel = h('select', { class: 'hidesel', title: 'Hide this deal from the list for a while. It comes back sooner if the other side writes.', onchange: function () {
+        if (!sel.value) return; setHidden(d.id, Number(sel.value)); selected = null; badge(); draw();
+      } }, [h('option', { value: '', text: 'Hide for…' })].concat(HIDE_FOR.map(function (x) { return h('option', { value: x[0], text: x[1] }); })));
+      return sel;
+    }
+
+    function chat(d) {
+      const msgs = st.msgs[d.id] || [];
+      const l = D.listingFor(d, S.listings);
+      const box = h('div', { class: 'dealchat' });
+      box.appendChild(h('div', { class: 'card' },
+        h('div', { class: 'row' }, h('h2', { text: L.stripQualitySuffix(d.title) || 'Listing #' + d.idListing }), h('div', { class: 'spacer' }),
+          h('span', { class: 'badge', text: d.role === 'seller' ? 'You sell' : 'You buy' })),
+        h('div', { class: 'small muted', text: (d.role === 'seller' ? 'Buyer: ' : 'Seller: ') + d.other + (d.otherUsername && d.otherUsername !== d.other ? ' (' + d.otherUsername + ')' : '') +
+          ' · asking ' + money(d.price, d.currency) + (d.unit ? ' per ' + d.unit : '') + ' when it started · opened ' + new Date(d.opened).toLocaleString() }),
+        h('div', { class: 'row' }, ui.link('Open chat on UEX', D.chatUrl(d)), D.listingUrl(d) ? ui.link('Listing on UEX', D.listingUrl(d)) : null,
+          l ? h('button', { class: 'b sm', text: 'Open listing in the app', onclick: function () { S.selectedId = l.id; S.nav(L.isLive(l) ? 'live' : 'listings'); } }) : null,
+          h('div', { class: 'spacer' }), hideControl(d)),
+        (function () {
+          const a = lastAuto(d); if (!a || a.skipped) return null;
+          return h('div', { class: 'small ' + (a.ok === false ? 'bad' : 'muted'), text: 'Auto-response "' + (a.rule || 'rule') + '" ' + (a.ok === false ? 'failed ' + ago(a.at) + ': ' + (a.error || '') : 'sent ' + ago(a.at)) });
+        })()));
+      if (l) box.appendChild(context(l));
+      // The order builder sits right under the listing's quality/price card (Amr 2026-12-02); filled in below,
+      // once the reply box it can write into exists.
+      const orderSlot = h('div'); box.appendChild(orderSlot);
+      const thread = h('div', { class: 'card thread' });
+      if (!st.msgs[d.id]) {
+        thread.appendChild(h('div', { class: 'muted', text: 'Loading messages…' }));
+        loadMessages(d).then(function (ok) { if (!ok) ui.toast('Could not read this deal’s messages from UEX. Try Refresh.', 'err'); else if (selected === d.id) redraw(); });
+      } else if (!msgs.length) thread.appendChild(h('div', { class: 'muted', text: 'No messages yet.' }));
+      msgs.forEach(function (m) {
+        if (m.event) { thread.appendChild(h('div', { class: 'msg event small muted', text: m.event + (m.text ? ': ' + m.text : '') + ' · ' + new Date(m.at).toLocaleString() })); return; }
+        thread.appendChild(h('div', { class: 'msg ' + (m.mine ? 'mine' : 'theirs') },
+          h('div', { class: 'small muted', text: (m.mine ? 'You' : m.fromName) + ' · ' + new Date(m.at).toLocaleString() + (m.mine && m.readAt ? ' · read' : '') }),
+          h('div', { class: 'msgtext', text: m.text })));
+      });
+      box.appendChild(thread);
+      setTimeout(function () { thread.scrollTop = thread.scrollHeight; }, 0);
+
+      const ta = h('textarea', { rows: 3, placeholder: 'Reply to ' + d.other + '…' });
+      ta.value = draft(d.id);
+      ta.addEventListener('input', function () { draft(d.id, ta.value); });
+      /** Shows the exact text, asks, then posts it to this deal's chat. Returns true when sent. Never retried. */
+      async function sendText(text, btn) {
+        text = String(text || '').trim(); if (!text) { ui.toast('Write a message first.', 'err'); return false; }
+        const live = S.settings.production !== false;
+        // On by default; Amr can turn it off here or in Settings (confirmDealMessages, 2026-12-02). ui.check stores 0/1.
+        const ok = !confirmOn() || await ui.confirmBox('Send this message on UEX?', h('div', {},
+          h('p', { text: 'To ' + d.other + ', in the deal for ' + (L.stripQualitySuffix(d.title) || 'listing #' + d.idListing) + (live ? '. This is a real message on UEX.' : ' (sandbox).') }),
+          h('pre', { class: 'msgpreview', text: text })), 'Send on UEX', live);
+        if (!ok) return false;
+        const label = btn.textContent; btn.disabled = true; btn.textContent = 'Sending…';
+        const r = await bridge.sendDealMessage({ deal: { id: d.id, hash: d.hash, title: d.title, other: d.other }, message: text, production: live });
+        if (!r.ok) { btn.disabled = false; btn.textContent = label; ui.toast('Not sent: ' + r.error, 'err'); return false; }
+        ui.toast('Sent to ' + d.other, 'ok');
+        const m = await bridge.dealMessages({ hash: d.hash, id: d.id });
+        if (m.ok) st.msgs[d.id] = D.messages(m.data, d.me);
+        return true;
+      }
+      const send = h('button', { class: 'b primary', text: 'Send…', onclick: async function () {
+        if (await sendText(ta.value, send)) { ta.value = ''; draft(d.id, ''); badge(); if (S.view === 'deals') draw(); }
+      } });
+      const confirmChk = h('input', { type: 'checkbox', checked: confirmOn(), onchange: function (e) {
+        S.settings.confirmDealMessages = e.currentTarget.checked ? 1 : 0;
+        bridge.saveSettings({ settings: { confirmDealMessages: S.settings.confirmDealMessages } });
+      } });
+      box.appendChild(h('div', { class: 'card' }, ta, h('div', { class: 'row' },
+        h('label', { class: 'chk small', title: 'Also in Settings. When off, Send and Send invoice post straight away.' }, confirmChk, 'Confirm before sending'),
+        h('div', { class: 'spacer' }), send)));
+      orderSlot.replaceWith(orderCard(d, l, ta, function (text, btn) {
+        return sendText(text, btn).then(function (sent) { if (sent) { badge(); if (S.view === 'deals') draw(); } return sent; });
+      }));
+      return box;
+    }
+  }
+
+  // ---- Order: an invoice built per deal (Amr 2026-12-02). Lines are items at a quality band, priced from the
+  // listing's band prices (editable), with a percentage discount. Kept per deal in localStorage like reply drafts.
+  // "Send invoice" posts it to the chat through the same confirm-first step as any reply.
+  const ORDER_KEY = 'uex.dealOrders';
+  function orderOf(id, o) {
+    let all = {}; try { all = JSON.parse(localStorage.getItem(ORDER_KEY) || '{}') || {}; } catch (e) { all = {}; }
+    if (o === undefined) return all[id] || { lines: [], discountPct: 0 };
+    if (o.lines.length || Number(o.discountPct)) all[id] = o; else delete all[id];
+    try { localStorage.setItem(ORDER_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ }
+    return o;
+  }
+  /** Each band of a listing with its price: [{ band, label, price }]; one 'Listed price' row without a table. */
+  function bandOptions(l) {
+    const t = L.effectiveTable(l), price = Number(l.price) || 0;
+    if (!t || !price) return [{ band: -1, label: 'Listed price', price: price || null }];
+    const prices = P.bandPrices(t, price, l.priceStep != null ? l.priceStep : L.DEFAULT_PRICE_STEP);
+    return t.bands.map(function (b, i) { return { band: i, label: P.bandLabel(b, S.settings.bandNames), price: prices[i] }; });
+  }
+  const listingName = function (l) { return L.stripQualitySuffix(l.label || l.title || '').trim() || 'Untitled'; };
+  const lineTotal = function (x) { return (Number(x.price) || 0) * (Number(x.qty) || 0); };
+  function totals(o) {
+    const sub = o.lines.reduce(function (a, x) { return a + lineTotal(x); }, 0);
+    const pct = Math.min(100, Math.max(0, Number(o.discountPct) || 0)), off = Math.round(sub * pct / 100);
+    return { sub: sub, pct: pct, off: off, total: sub - off };
+  }
+  function invoiceText(o) {
+    const t = totals(o);
+    const lines = o.lines.map(function (x) {
+      return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 ? ', ' + x.bandLabel : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
+        ': ' + ui.fmt(x.price) + ' each = ' + ui.fmt(lineTotal(x)) + ' aUEC';
+    });
+    return ['Invoice'].concat(lines, [''], t.pct ? ['Subtotal: ' + ui.fmt(t.sub) + ' aUEC', 'Discount (' + t.pct + '%): -' + ui.fmt(t.off) + ' aUEC'] : [],
+      ['Total: ' + ui.fmt(t.total) + ' aUEC']).join('\n');
+  }
+
+  function orderCard(d, dealListing, ta, sendText) {
+    const card = h('div', { class: 'card order' });
+    const o = orderOf(d.id);
+    const save = function () { orderOf(d.id, o); };
+    const sellable = S.listings.filter(function (l) { return Number(l.price) > 0; })
+      .sort(function (a, b) { return listingName(a).localeCompare(listingName(b)); });
+    draw();
+    return card;
+
+    function draw() {
+      card.textContent = '';
+      card.appendChild(h('div', { class: 'row' }, h('h2', { text: 'Order' }), h('div', { class: 'spacer' }),
+        h('span', { class: 'small muted', text: 'Saved with this deal. Nothing goes to UEX until you send it.' })));
+      // Item picker (Amr 2026-12-02: a plain list of listings missed the pieces inside set and "All Variants"
+      // listings, and things not listed yet): search your listings, owned blueprints and the whole UEX catalog. A
+      // piece covered by one of your listings takes that listing's band prices; anything else gets the standard
+      // bands and a price you type. No match can still go on as a custom line.
+      let pick = null;
+      const search = h('input', { type: 'search', class: 'itemsearch', placeholder: 'Search your listings, blueprints or any UEX item…' });
+      const results = h('div', { class: 'orderhits' });
+      const bSel = h('select'), qty = h('input', { type: 'number', min: 1, step: 1, value: 1, class: 'qty', title: 'Quantity' });
+      const priceIn = h('input', { type: 'number', min: 0, step: 1000, class: 'price', placeholder: 'Price each', title: 'Price each (aUEC)' });
+      const note = h('span', { class: 'small muted' });
+      const bandsFor = function (p) {
+        if (p && p.listing) return bandOptions(p.listing);
+        return P.STD_BANDS.map(function (b, i) { return { band: i, label: P.bandLabel(b, S.settings.bandNames), price: null }; });
+      };
+      const fillBands = function () {
+        bSel.textContent = '';
+        bandsFor(pick).forEach(function (b) { bSel.appendChild(h('option', { value: b.band, text: b.label + (b.price ? ' · ' + ui.fmt(b.price) : '') })); });
+        const t = pick && pick.listing ? L.effectiveTable(pick.listing) : null;
+        const want = String(t ? t.refBand : P.STD_REF);
+        if ([].some.call(bSel.options, function (op) { return op.value === want; })) bSel.value = want;
+        fillPrice();
+      };
+      const fillPrice = function () {
+        const b = bandsFor(pick).find(function (x) { return String(x.band) === bSel.value; });
+        priceIn.value = b && b.price ? b.price : '';
+      };
+      bSel.addEventListener('change', fillPrice);
+      const choose = function (p, quiet) {
+        pick = p; search.value = p.name; results.textContent = '';
+        note.textContent = p.kind === 'custom' ? 'Custom item: type its price.' : p.listing
+          ? (p.kind === 'listing' ? '' : 'Prices from your listing ' + listingName(p.listing))
+          : 'Not in your listings: type its price.';
+        fillBands(); if (!quiet) (priceIn.value ? qty : priceIn).focus();
+      };
+      const sources = function () {
+        const sc = S.blueprintScan && !S.blueprintScan.error ? S.blueprintScan.rows || [] : [];
+        return { listings: sellable.map(function (l) { return { name: listingName(l), listing: l }; }),
+          blueprints: sc.map(function (r) { return r.name; }), catalog: (S.catalog && S.catalog.items) || [],
+          cover: function (name, item) { return UEX.blueprints.listingFor(name, sellable, item); } };
+      };
+      const KIND = { listing: 'Your listing', blueprint: 'Blueprint', item: 'UEX item' };
+      const showHits = function () {
+        results.textContent = '';
+        const q = search.value.trim();
+        const hits = D.orderItems(q, sources(), 30);
+        hits.forEach(function (x) {
+          results.appendChild(h('div', { class: 'orderhit', onmousedown: function (e) { e.preventDefault(); choose(x); } },
+            h('span', { text: x.name }), h('span', { class: 'small muted', text: KIND[x.kind] + (x.kind !== 'listing' && x.listing ? ' · priced by ' + listingName(x.listing) : '') })));
+        });
+        if (q) results.appendChild(h('div', { class: 'orderhit', onmousedown: function (e) { e.preventDefault(); choose({ name: q, kind: 'custom', listing: null }); } },
+          h('span', { text: 'Add "' + q + '" as a custom item' })));
+      };
+      search.addEventListener('input', function () { pick = null; note.textContent = ''; showHits(); });
+      search.addEventListener('focus', showHits);
+      search.addEventListener('blur', function () { setTimeout(function () { results.textContent = ''; }, 150); });
+      search.addEventListener('keydown', function (e) { if (e.key === 'Enter') { const first = results.querySelector('.orderhit'); if (first) { e.preventDefault(); first.dispatchEvent(new MouseEvent('mousedown')); } } });
+      const addBtn = h('button', { class: 'b sm primary', text: 'Add', onclick: function () {
+        if (!pick && search.value.trim()) choose({ name: search.value.trim(), kind: 'custom', listing: null });
+        if (!pick) { search.focus(); return; }
+        const b = bandsFor(pick).find(function (x) { return String(x.band) === bSel.value; });
+        const l = pick.listing;
+        o.lines.push({ listingId: l ? l.id : null, name: pick.name, band: b ? b.band : -1, bandLabel: b ? b.label : '', unit: (l && l.unit) || 'unit', q: lineQ({ listingId: l ? l.id : null, band: b ? b.band : -1 }),
+          qty: Math.max(1, Math.round(Number(qty.value) || 1)), price: Math.max(0, Number(priceIn.value) || 0) });
+        save(); draw();
+      } });
+      card.appendChild(h('div', { class: 'row' }, h('div', { class: 'pickwrap' }, search, results), bSel, qty, priceIn, addBtn));
+      card.appendChild(note);
+      if (dealListing && sellable.indexOf(dealListing) >= 0) choose({ name: listingName(dealListing), kind: 'listing', listing: dealListing }, true);
+      else fillBands();
+      if (!S.blueprintScan && bridge.scanBlueprints) bridge.scanBlueprints().then(function (r) { if (r.ok && !S.blueprintScan) S.blueprintScan = r.data; });
+
+      const sumEl = h('div', { class: 'ordersum' });
+      const sum = function () {
+        const t = totals(o); sumEl.textContent = '';
+        if (t.pct) sumEl.appendChild(h('div', { class: 'small muted', text: 'Subtotal ' + ui.fmt(t.sub) + ' · discount ' + t.pct + '% -' + ui.fmt(t.off) }));
+        sumEl.appendChild(h('div', { class: 'total', text: 'Total ' + ui.fmt(t.total) + ' aUEC' }));
+      };
+      if (o.lines.length) {
+        card.appendChild(h('table', { class: 'ordertbl' },
+          h('tr', {}, ['Item', 'Quality', 'Qty', 'Price each', 'Line total', ''].map(function (x) { return h('th', { text: x }); })),
+          o.lines.map(function (x, i) {
+            const lt = h('td', { class: 'num', text: ui.fmt(lineTotal(x)) });
+            const upd = function () { lt.textContent = ui.fmt(lineTotal(x)); save(); sum(); mats(); };
+            const q = h('input', { type: 'number', min: 1, step: 1, value: x.qty, class: 'qty' });
+            q.addEventListener('input', function () { x.qty = Math.max(0, Math.round(Number(q.value) || 0)); upd(); });
+            const pr = h('input', { type: 'number', min: 0, step: 1000, value: x.price, class: 'price' });
+            pr.addEventListener('input', function () { x.price = Math.max(0, Number(pr.value) || 0); upd(); });
+            return h('tr', {}, h('td', { text: x.name + (x.unit && x.unit !== 'unit' ? ' (' + x.unit + ')' : '') }), h('td', { text: x.band >= 0 ? x.bandLabel : '' }),
+              h('td', {}, q), h('td', {}, pr), lt,
+              h('td', {}, h('button', { class: 'b sm', text: '✕', title: 'Remove', onclick: function () { o.lines.splice(i, 1); save(); draw(); } })));
+          })));
+      }
+      const disc = h('input', { type: 'number', min: 0, max: 100, step: 1, value: o.discountPct || 0, class: 'qty' });
+      disc.addEventListener('input', function () { o.discountPct = Number(disc.value) || 0; save(); sum(); });
+      card.appendChild(h('div', { class: 'row' }, h('label', { class: 'chk' }, 'Discount ', disc, ' %'), h('div', { class: 'spacer' }), sumEl));
+      const sendBtn = h('button', { class: 'b sm primary', text: 'Send invoice…', disabled: !o.lines.length, onclick: function () { sendText(invoiceText(o), sendBtn); } });
+      card.appendChild(h('div', { class: 'row' }, h('div', { class: 'spacer' }),
+        o.lines.length ? h('button', { class: 'b sm', text: 'Clear order', onclick: async function () {
+          if (!(await ui.confirmBox('Clear this order?', 'Removes every line and the discount for this deal.', 'Clear'))) return;
+          o.lines = []; o.discountPct = 0; save(); draw();
+        } }) : null,
+        h('button', { class: 'b sm', text: 'Copy', disabled: !o.lines.length, onclick: function () { ui.copy(invoiceText(o)); } }),
+        h('button', { class: 'b sm', text: 'Put in reply', disabled: !o.lines.length, title: 'Adds the invoice to the reply box to edit before sending', onclick: function () {
+          ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + invoiceText(o); draft(d.id, ta.value); ta.focus();
+        } }), sendBtn));
+      const matsEl = h('div', { class: 'ordermats' });
+      card.appendChild(matsEl);
+      let matsRun = 0;
+      // Materials the order needs (Amr 2026-12-03): each line's blueprint × quantity, every material at the line's
+      // band minimum (the app's usual crafting assumption). Blueprints resolve in the background, see craftForLine.
+      const mats = function () {
+        const run = ++matsRun;
+        if (!o.lines.length) { matsEl.textContent = ''; return; }
+        if (!matsEl.firstChild) matsEl.appendChild(h('div', { class: 'small muted', text: 'Working out materials…' }));
+        Promise.all(o.lines.map(craftForLine)).then(function (crafts) {
+          if (run !== matsRun) return;
+          const rows = UEX.crafting.orderMaterials(o.lines.map(function (x, i) { return { craft: crafts[i].craft, qty: x.qty, q: lineQ(x), name: x.name }; }));
+          matsEl.textContent = '';
+          matsEl.appendChild(h('h3', { text: 'Materials needed' }));
+          if (rows.length) {
+            matsEl.appendChild(h('table', { class: 'ordertbl' },
+              h('tr', {}, ['Material', 'Quality', 'Amount', 'For'].map(function (t) { return h('th', { text: t }); })),
+              rows.map(function (r) {
+                return h('tr', {}, h('td', { text: r.material }), h('td', { text: r.q > 0 ? 'Q' + r.q + '+' : 'any' }),
+                  h('td', { class: 'num', text: fmtAmount(r.quantity, r.unit) }), h('td', { class: 'small muted', text: r.items.join(', ') }));
+              })));
+            matsEl.appendChild(h('div', { class: 'small muted', text: 'Every material at the lowest quality of the line’s band, the same assumption the app’s band stats and costs use.' }));
+          }
+          const notes = [];
+          o.lines.forEach(function (x, i) {
+            const c = crafts[i];
+            if (!c.craft) notes.push(x.name + ': no blueprint found' + (c.why ? ' (' + c.why + ')' : ''));
+            else if (c.via) notes.push(x.name + ': using the ' + c.via + ' blueprint from its listing');
+          });
+          notes.forEach(function (t) { matsEl.appendChild(h('div', { class: 'small muted', text: t })); });
+        });
+      };
+      mats();
+      sum();
+    }
+  }
+
+  /** The quality an order line is crafted at: its band's minimum (from the listing's table, else the standard bands). */
+  function lineQ(x) {
+    if (x.q != null) return Number(x.q) || 0;
+    const l = x.listingId ? S.listings.find(function (y) { return y.id === x.listingId; }) : null;
+    const t = l ? L.effectiveTable(l) : null;
+    if (t) { const b = t.bands[x.band >= 0 ? x.band : t.refBand]; return b ? Number(b.min) || 0 : 0; }
+    const sb = P.STD_BANDS[x.band]; return sb ? sb.min : 0;
+  }
+  const fmtAmount = function (n, unit) {
+    const v = Math.round(n * 1000) / 1000;
+    return unit === 'unit' ? ui.fmt(v) + (v === 1 ? ' unit' : ' units') : v.toLocaleString('en-US', { maximumFractionDigits: 3 }) + ' SCU';
+  };
+  // Blueprint per order line, cached for the session: the line's own listing's blueprint when the line is that
+  // listing, else the sc-craft.tools blueprint named exactly like the line (a piece of a set), else the listing's
+  // blueprint (one representative piece). Snapshots taken before v1.9.22 have no `materials` (every ingredient), so
+  // they are re-read once by id.
+  const craftCache = {}, byId = {};
+  async function full(c) {
+    if (!c || (c.materials && c.materials.length) || !c.id) return c;
+    if (!byId[c.id]) byId[c.id] = bridge.craftBlueprint({ id: c.id }).then(function (r) { return r.ok && r.data ? r.data : c; }, function () { return c; });
+    return byId[c.id];
+  }
+  function craftForLine(x) {
+    const k = (x.listingId || '') + '|' + String(x.name).toLowerCase();
+    if (!craftCache[k]) craftCache[k] = (async function () {
+      const l = x.listingId ? S.listings.find(function (y) { return y.id === x.listingId; }) : null;
+      if (l && l.craft && listingName(l) === x.name) return { craft: await full(l.craft) };
+      let why = '';
+      try { const r = await market.craftByName(x.name); if (r.craft) return { craft: await full(r.craft) }; why = r.why; } catch (e) { why = e.message; }
+      if (l && l.craft) return { craft: await full(l.craft), via: l.craft.name || listingName(l) };
+      return { craft: null, why: why };
+    })();
+    return craftCache[k];
+  }
+
+  /** Price by band and your cost/margin for the listing a deal is about, so a quote needs no tab switch. */
+  function context(l) {
+    const t = L.effectiveTable(l), price = Number(l.price) || 0;
+    const card = h('div', { class: 'card small' }, h('b', { text: 'Your listing: ' + (l.label || l.title) }));
+    if (t && price) {
+      const step = l.priceStep != null ? l.priceStep : L.DEFAULT_PRICE_STEP;
+      const prices = P.bandPrices(t, price, step);
+      card.appendChild(h('table', { class: 'bandtbl' }, t.bands.map(function (b, i) {
+        return h('tr', { class: i === t.refBand ? 'ref' : '' }, h('td', { text: P.bandLabel(b, S.settings.bandNames) }),
+          h('td', { class: 'num', text: prices[i] == null ? 'negotiable' : ui.fmt(prices[i]) + ' aUEC' }), h('td', { class: 'muted', text: i === t.refBand ? 'listed' : '' }));
+      })));
+    } else if (price) card.appendChild(h('div', { text: 'Price: ' + ui.fmt(price) + ' aUEC' }));
+    let cost = Number(l.unitCost) > 0 ? Number(l.unitCost) : null;
+    const V = UEX.valuation;
+    if (!cost && V.isCrafted(l) && t) { const c = V.productionCost(l.craft, crafted.prices(), t.bands[t.refBand].min, l.valuation || {}); if (c && c.total > 0) cost = c.total; }
+    if (cost && price) {
+      const m = UEX.margin.of(price, cost);
+      card.appendChild(h('div', { text: 'Cost per item ' + ui.fmt(Math.round(cost)) + ' aUEC · profit ' + ui.fmt(Math.round(m.profit)) + ' · markup x' + m.markup.toFixed(2) + ' (listed band)' }));
+    }
+    return card;
+  }
+
+  window.views.deals = view;
+  window.deals = { refresh: refresh, start: start, badge: badge };
+})();

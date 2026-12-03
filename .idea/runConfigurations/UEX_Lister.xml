@@ -1,0 +1,13 @@
+<component name="ProjectRunConfigurationManager">
+  <!-- Launches the Electron app (npm start -> electron .). -->
+  <configuration default="false" name="UEX Lister" type="js.build_tools.npm">
+    <package-json value="$PROJECT_DIR$/package.json" />
+    <command value="run" />
+    <scripts>
+      <script value="start" />
+    </scripts>
+    <node-interpreter value="C:\Program Files\nodejs\node.exe" />
+    <envs />
+    <method v="2" />
+  </configuration>
+</component>

@@ -1,0 +1,305 @@
+{
+  "ship": [
+    {
+      "element": "Savrilium_Ore",
+      "display": "Savrilium (Ore)",
+      "abundance": 0.000793,
+      "appearance_prob": 0.001778,
+      "providers": 2,
+      "providers_total": 45,
+      "cig_quality_dist": "LegendaryShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Sileron_Ore",
+      "display": "Stileron (Ore)",
+      "abundance": 0.002777,
+      "appearance_prob": 0.006225,
+      "providers": 7,
+      "providers_total": 45,
+      "cig_quality_dist": "LegendaryShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Lindinium_Ore",
+      "display": "Lindinium (Ore)",
+      "abundance": 0.003965,
+      "appearance_prob": 0.008889,
+      "providers": 2,
+      "providers_total": 45,
+      "cig_quality_dist": "EpicShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Quantainium_Raw",
+      "display": "Quantainium (Raw)",
+      "abundance": 0.00674,
+      "appearance_prob": 0.015111,
+      "providers": 17,
+      "providers_total": 45,
+      "cig_quality_dist": "LegendaryShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Ouratite_Raw",
+      "display": "Raw Ouratite",
+      "abundance": 0.007982,
+      "appearance_prob": 0.017778,
+      "providers": 4,
+      "providers_total": 45,
+      "cig_quality_dist": "EpicShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Riccite_Ore",
+      "display": "Riccite (Ore)",
+      "abundance": 0.013877,
+      "appearance_prob": 0.031111,
+      "providers": 7,
+      "providers_total": 45,
+      "cig_quality_dist": "EpicShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Beryl_Raw",
+      "display": "Beryl (Raw)",
+      "abundance": 0.020815,
+      "appearance_prob": 0.047556,
+      "providers": 20,
+      "providers_total": 45,
+      "cig_quality_dist": "RareShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Borase_Ore",
+      "display": "Borase (Ore)",
+      "abundance": 0.022105,
+      "appearance_prob": 0.090008,
+      "providers": 17,
+      "providers_total": 45,
+      "cig_quality_dist": "RareShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Gold_Ore",
+      "display": "Gold (Ore)",
+      "abundance": 0.022198,
+      "appearance_prob": 0.090893,
+      "providers": 17,
+      "providers_total": 45,
+      "cig_quality_dist": "RareShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Bexalite_Raw",
+      "display": "Bexalite (Raw)",
+      "abundance": 0.023797,
+      "appearance_prob": 0.092004,
+      "providers": 17,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Taranite_Raw",
+      "display": "Taranite (Raw)",
+      "abundance": 0.024336,
+      "appearance_prob": 0.051112,
+      "providers": 13,
+      "providers_total": 45,
+      "cig_quality_dist": "RareShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Tungsten_Ore",
+      "display": "Tungsten (Ore)",
+      "abundance": 0.025813,
+      "appearance_prob": 0.080444,
+      "providers": 10,
+      "providers_total": 45,
+      "cig_quality_dist": "UncommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Laranite_Raw",
+      "display": "Laranite (Raw)",
+      "abundance": 0.027012,
+      "appearance_prob": 0.091556,
+      "providers": 14,
+      "providers_total": 45,
+      "cig_quality_dist": "UncommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Quartz_Raw",
+      "display": "Quartz (Raw)",
+      "abundance": 0.029639,
+      "appearance_prob": 0.112226,
+      "providers": 14,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Torite_Ore",
+      "display": "Torite (Ore)",
+      "abundance": 0.031654,
+      "appearance_prob": 0.063308,
+      "providers": 5,
+      "providers_total": 45,
+      "cig_quality_dist": "UncommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Corundum_Raw",
+      "display": "Corundum (Raw)",
+      "abundance": 0.032056,
+      "appearance_prob": 0.124979,
+      "providers": 13,
+      "providers_total": 45,
+      "cig_quality_dist": "RareShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Titanium_Ore",
+      "display": "Titanium (Ore)",
+      "abundance": 0.035507,
+      "appearance_prob": 0.155044,
+      "providers": 19,
+      "providers_total": 45,
+      "cig_quality_dist": "UncommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Aslarite_Raw",
+      "display": "Aslarite (Raw)",
+      "abundance": 0.035797,
+      "appearance_prob": 0.155044,
+      "providers": 19,
+      "providers_total": 45,
+      "cig_quality_dist": "UncommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Agricium_Ore",
+      "display": "Agricium (Ore)",
+      "abundance": 0.049847,
+      "appearance_prob": 0.179778,
+      "providers": 21,
+      "providers_total": 45,
+      "cig_quality_dist": "UncommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Tin_Ore",
+      "display": "Tin (Ore)",
+      "abundance": 0.053712,
+      "appearance_prob": 0.195723,
+      "providers": 25,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Hephaestanite_Raw",
+      "display": null,
+      "abundance": 0.05518,
+      "appearance_prob": 0.268452,
+      "providers": 23,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Silicon_Raw",
+      "display": null,
+      "abundance": 0.064518,
+      "appearance_prob": 0.216671,
+      "providers": 23,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Aluminium_Ore",
+      "display": "Aluminum (Ore)",
+      "abundance": 0.064868,
+      "appearance_prob": 0.16579,
+      "providers": 13,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Copper_Ore",
+      "display": "Copper (Ore)",
+      "abundance": 0.093819,
+      "appearance_prob": 0.246869,
+      "providers": 25,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Ice_Raw",
+      "display": null,
+      "abundance": 0.096718,
+      "appearance_prob": 0.193437,
+      "providers": 19,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "Iron_Ore",
+      "display": null,
+      "abundance": 0.154475,
+      "appearance_prob": 0.308951,
+      "providers": 27,
+      "providers_total": 45,
+      "cig_quality_dist": "CommonShipMineable_QualityDistribution_Default"
+    }
+  ],
+  "fps": [
+    {
+      "element": "MinableElement_FPS_Janalite",
+      "display": "Janalite",
+      "abundance": 0.0072,
+      "appearance_prob": 0.0072,
+      "providers": 9,
+      "providers_total": 25,
+      "cig_quality_dist": "FPSMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "MinableElement_FPS_Hadanite",
+      "display": "Hadanite",
+      "abundance": 0.0384,
+      "appearance_prob": 0.0384,
+      "providers": 16,
+      "providers_total": 25,
+      "cig_quality_dist": "FPSMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "MinableElement_FPS_Dolivine",
+      "display": "Dolivine",
+      "abundance": 0.3594,
+      "appearance_prob": 0.3594,
+      "providers": 25,
+      "providers_total": 25,
+      "cig_quality_dist": "FPSMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "MinableElement_FPS_Aphorite",
+      "display": "Aphorite",
+      "abundance": 0.595,
+      "appearance_prob": 0.595,
+      "providers": 25,
+      "providers_total": 25,
+      "cig_quality_dist": "FPSMineable_QualityDistribution_Default"
+    }
+  ],
+  "ground_vehicle": [
+    {
+      "element": "MinableElement_GroundVehicle_Feynmaline",
+      "display": "Feynmaline",
+      "abundance": 0.268784,
+      "appearance_prob": 0.268784,
+      "providers": 18,
+      "providers_total": 25,
+      "cig_quality_dist": "FPSMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "MinableElement_GroundVehicle_Beradom",
+      "display": "Beradom",
+      "abundance": 0.29822,
+      "appearance_prob": 0.29822,
+      "providers": 18,
+      "providers_total": 25,
+      "cig_quality_dist": "FPSMineable_QualityDistribution_Default"
+    },
+    {
+      "element": "MinableElement_GroundVehicle_Glacosite",
+      "display": "Glacosite",
+      "abundance": 0.432996,
+      "appearance_prob": 0.432996,
+      "providers": 18,
+      "providers_total": 25,
+      "cig_quality_dist": "FPSMineable_QualityDistribution_Default"
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "name": "uex-companion",
+  "version": "1.9.25",
+  "description": "UEX Companion: desktop app for pricing, posting and tracking UEX marketplace listings with quality-band pricing tables",
+  "main": "src/main/main.js",
+  "author": "Osiris DevWorks, LLC",
+  "license": "Apache-2.0",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "dist": "electron-builder --win --publish never",
+    "dist:dir": "electron-builder --win --dir --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "local.uexcompanion",
+    "productName": "UEX Companion",
+    "files": [
+      "src/**/*",
+      "assets/template.png",
+      "package.json",
+      "LICENSE",
+      "NOTICE"
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "signtoolOptions": {
+        "sign": "./scripts/sign.js",
+        "signingHashAlgorithms": [
+          "sha256"
+        ]
+      }
+    },
+    "asarUnpack": [
+      "**/node_modules/onnxruntime-node/**",
+      "**/node_modules/sharp/**",
+      "**/node_modules/@img/**"
+    ],
+    "copyright": "Copyright 2026 Osiris DevWorks, LLC",
+    "nsis": {
+      "artifactName": "UEX-Companion-${version}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "UEX-Companion-Portable-v${version}.${ext}"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Osiris-DevWorks",
+        "repo": "uex-companion",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.1",
+    "electron-updater": "^6.8.11"
+  },
+  "homepage": "https://github.com/Osiris-DevWorks/uex-companion",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Osiris-DevWorks/uex-companion.git"
+  }
+}

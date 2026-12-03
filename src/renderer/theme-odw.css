@@ -1,0 +1,140 @@
+/* Osiris DevWorks theme — palette and type taken from Smart Citizen's ODW theme (src/gui/theme.py):
+ * navy charcoal window, cream text, antique gold accents, copper / sage / slate action colours, brick red for
+ * attention, Hyperspace Race Expanded for the brand title. Loaded after styles.css; overrides tokens and chrome. */
+@font-face { font-family: 'Hyperspace Race'; src: url('assets/HyperspaceRace-ExpandedBold.otf') format('opentype'); font-weight: 700; }
+
+:root {
+  --bg: #1A1F2E;        /* ODW Window / Base */
+  --panel: #242938;     /* ODW AlternateBase / Button (raised panel) */
+  --panel2: #2C3244;    /* hover / nested panel */
+  --line: #3A4155;
+  --text: #F0E6CF;      /* cream */
+  --muted: #A99D80;     /* warm dim text */
+  --gold: #C9A961;      /* title gold */
+  --gold2: #D4B876;     /* brighter gold: links, navigate buttons */
+  --hi: #D4A017;        /* Highlight: selection, progress */
+  --copper: #C77A4D;    /* rollback / warning */
+  --sage: #A5B989;      /* commit / ok */
+  --slate: #7A7D87;     /* cleanup */
+  --brick: #C0392B;     /* needs attention / LIVE */
+  --tag: #A08C5A;       /* tagline muted gold */
+  --accent: var(--gold2); --ok: var(--sage); --warn: var(--hi); --bad: #E07A5F; --live: var(--brick);
+}
+
+html, body { background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+::selection { background: var(--hi); color: var(--bg); }
+::-webkit-scrollbar { width: 12px; height: 12px; } ::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: #3A4155; border-radius: 6px; border: 3px solid var(--bg); } ::-webkit-scrollbar-thumb:hover { background: var(--tag); }
+
+/* ---- layout: Smart Citizen shell (brand header, tab strip, content, footer + status line) ---- */
+#app { flex-direction: column; }
+#top { display: flex; align-items: flex-start; gap: 20px; padding: 14px 22px 10px; background: var(--bg); }
+.brandblock { flex: 1; }
+.brand { font-family: 'Hyperspace Race', 'Segoe UI', sans-serif; font-weight: 700; font-size: 34px; line-height: 1; color: var(--gold); text-transform: uppercase; letter-spacing: 1px; padding: 0; }
+.tagline { margin-top: 8px; font-size: 12.5px; letter-spacing: 2.6px; text-transform: uppercase; color: var(--tag); }
+#envbox { border: 0; padding: 0; flex-direction: column; align-items: flex-end; width: 330px; gap: 4px; }
+.envlabel { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--tag); }
+#envbox #envhelp { text-align: right; }
+.env { min-width: 120px; border-radius: 4px; padding: 6px 14px; letter-spacing: 2px; border: 1px solid rgba(0,0,0,.35); }
+.env.live { background: var(--brick); color: #fff; } .env.sandbox { background: var(--sage); color: #151a26; }
+
+#nav { width: auto; flex-direction: row; background: var(--bg); border: 0; border-bottom: 1px solid var(--line); padding: 0 22px; gap: 2px; }
+.navbtn { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-bottom: 0; border-radius: 5px 5px 0 0; padding: 7px 16px 6px; margin-bottom: -1px; text-align: center; }
+.navbtn:hover { background: var(--panel2); }
+.navbtn.active { background: var(--bg); color: var(--gold2); font-weight: 600; border-color: var(--line); border-top: 2px solid var(--hi); box-shadow: 0 1px 0 var(--bg); }
+.navcount { background: var(--brick); color: #fff; }
+#main { min-height: 0; }
+
+#foot { display: flex; align-items: center; gap: 16px; padding: 8px 22px; border-top: 1px solid var(--line); background: var(--bg); }
+.odwlogo { height: 34px; opacity: .95; }
+.statusline { font-size: 12px; color: var(--muted); } .statusline b { color: var(--text); } .statusline .sep { color: var(--line); margin: 0 6px; }
+
+/* ---- panels and type ---- */
+h1 { font-size: 20px; font-weight: 700; letter-spacing: .4px; color: var(--gold); }
+h2 { color: var(--gold2); font-weight: 600; letter-spacing: .3px; border-bottom-color: var(--line); }
+h3 { color: var(--tag); letter-spacing: 1.6px; }
+.card { background: var(--panel); border-color: var(--line); border-radius: 6px; }
+.card.inner, .stat { background: var(--bg); }
+.listcol { background: var(--panel); }
+.litem:hover { background: var(--panel2); }
+.litem.sel { background: var(--hi); color: var(--bg); } .litem.sel .s { color: rgba(26,31,46,.78); }
+.litem.sel .grade { background: rgba(26,31,46,.85); }
+a.ext { color: var(--gold2); }
+label.f { color: var(--muted); }
+.tip { border-color: var(--tag); color: var(--tag); }
+
+/* ---- inputs ---- */
+input, select, textarea { background: #151a27; border-color: var(--line); color: var(--text); border-radius: 4px; }
+input::placeholder, textarea::placeholder { color: var(--tag); }
+input:focus, select:focus, textarea:focus { outline: 1px solid var(--hi); border-color: var(--hi); }
+input[type=checkbox], input[type=radio] { accent-color: var(--hi); }
+
+/* ---- buttons: Smart Citizen action colours, dark text on colour ---- */
+button.b { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 4px; }
+button.b:hover { border-color: var(--gold2); background: var(--panel2); }
+button.b.primary { background: var(--gold2); border-color: #a88d4f; color: #151a26; font-weight: 600; }
+button.b.primary:hover { background: #e0c78a; }
+button.b.danger { background: var(--copper); border-color: #9c5c37; color: #151a26; font-weight: 600; }
+button.b.live { background: var(--brick); border-color: #8f2a20; color: #fff; }
+button.b:disabled { opacity: .45; }
+
+/* ---- tables, badges, messages ---- */
+table.t th { color: var(--tag); text-transform: uppercase; font-size: 11px; letter-spacing: 1px; font-weight: 600; }
+table.t tr.ref td, .wizard tr.ref td { background: rgba(212,160,23,.16); }
+table.t tr.warnrow td { background: rgba(199,122,77,.14); }
+.bandtbl tr.ref td { color: var(--gold2); }
+.badge { background: var(--panel2); color: var(--muted); border-radius: 3px; }
+.badge.ok { background: rgba(165,185,137,.18); color: var(--sage); }
+.badge.warn { background: rgba(212,160,23,.18); color: #E5C25A; }
+.badge.bad { background: rgba(192,57,43,.22); color: #F09080; }
+.badge.you { background: rgba(212,184,118,.16); color: var(--gold2); }
+.msg.err { background: rgba(192,57,43,.2); color: #F5B3A8; } .msg.warn { background: rgba(212,160,23,.16); color: #EED394; } .msg.ok { background: rgba(165,185,137,.16); color: #CFE0B6; }
+.msg { background: var(--panel2); } .msg.mine { background: #2F3546; border-left: 3px solid var(--gold2); } .msg.event { background: none; }
+.dealitem { background: var(--panel); } .dealitem.sel { border-color: var(--hi); box-shadow: inset 3px 0 0 var(--hi); }
+.up { color: var(--sage); } .down { color: #E07A5F; }
+.attn { color: var(--copper); } button.b.chip.attn-chip { color: var(--copper); }
+.wtb, td.wtb, button.b.chip.wtb-chip { color: var(--gold2); }
+
+/* margin grades A-F on the brand palette */
+.grade { border-radius: 3px; }
+.g-A, button.b.g-A { background: rgba(165,185,137,.28); color: #C4D9A6; }
+.g-B, button.b.g-B { background: rgba(165,185,137,.15); color: var(--sage); }
+.g-C, button.b.g-C { background: rgba(212,184,118,.18); color: var(--gold2); }
+.g-D, button.b.g-D { background: rgba(199,122,77,.22); color: #E09A70; }
+.g-F, button.b.g-F { background: rgba(192,57,43,.25); color: #F09080; }
+
+/* wizard steps */
+.wstep { background: var(--panel); border-color: var(--line); color: var(--muted); border-radius: 4px; }
+.wstep.active { background: var(--hi); border-color: var(--hi); color: var(--bg); }
+.wstep.done { color: var(--text); border-color: var(--tag); }
+.wopt { border-color: var(--line); } .wopt:hover { background: var(--panel2); } .wopt:has(input:checked) { border-color: var(--hi); background: rgba(212,160,23,.08); }
+
+.toast { background: var(--panel); border-color: var(--gold2); }
+.modal { background: rgba(10,12,20,.7); } .modalbox { background: var(--panel); border-color: var(--tag); border-radius: 6px; }
+.progress { background: var(--bg); } .progress > i { background: var(--hi); }
+.stockbar .seg .b.on { background: var(--hi); color: var(--bg); border-color: var(--hi); }
+.gtile, .citem { background: var(--panel2); } .gtile.cover { border-color: var(--hi); }
+.results div:hover, .wizard .results > div:hover, .orderhit:hover { background: rgba(212,160,23,.14); }
+.orderhits, .globecard { background: var(--panel); border-color: var(--tag); }
+.gthumb, .compose-preview, .mock-cover { background: #11151f; }
+.dropzone.dragging { outline-color: var(--hi); background: rgba(212,160,23,.06); }
+
+.livewrap > .stockbar { margin: 10px 10px 0; }
+
+/* ---- guided tour (tour.js): Smart Citizen's coach marks, dim + gold spotlight + callout ---- */
+#tourbtn { align-self: center; letter-spacing: 1px; }
+.tour { position: fixed; inset: 0; z-index: 60; }
+.tour.dim { background: rgba(0,0,0,.67); }
+.tourspot { position: fixed; border: 3px solid var(--hi); border-radius: 6px; box-shadow: 0 0 0 9999px rgba(0,0,0,.67); pointer-events: none; transition: all .18s ease; }
+.tourcallout { position: fixed; width: 460px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; background: var(--panel); color: var(--text); border: 2px solid var(--hi); border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+.tourtitle { font-size: 15px; font-weight: 700; color: var(--gold); letter-spacing: .3px; }
+.tourtext { font-size: 13px; }
+.tourfoot { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.tourcount { font-size: 11px; color: var(--muted); }
+.tourskip { background: transparent !important; border-color: transparent !important; color: var(--muted) !important; }
+.tourskip:hover { color: var(--text) !important; }
+.tourkeys { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.tourkeys ol { margin: 0; padding-left: 18px; color: var(--text); } .tourkeys li { margin-bottom: 4px; }
+.tourkeys label.f input { width: 100%; }
+.tourstatus:empty { display: none; }
+.tourstatus.ok { color: var(--sage); } .tourstatus.err { color: var(--bad); }

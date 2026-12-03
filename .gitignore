@@ -1,0 +1,28 @@
+node_modules/
+dist/
+out/
+*.log
+.env
+.idea/*
+!.idea/runConfigurations/
+*.zip
+# per-listing working files: raw product shots, background-removed cut-outs, and photos downloaded from UEX
+# (plus their -crop / -xN derivatives). Finished images (template, covers, pricing images) are tracked.
+assets/**/sources/
+assets/**/cutouts/
+assets/**/uex-*
+# throwaway API samples (your UEX deals, raw sc-craft.tools blueprints); scratch/rarity/ stays: build-minerals.js reads it
+scratch/uex-sample/
+scratch/craft-sample/
+# Listing images are working data, not app source: they stay in your assets folder (Documents\UEX Companion for
+# installed builds). Only the composer's frame template ships with the app.
+assets/*
+!assets/template.png
+# raw Data.p4k extraction and its build tool: re-extract locally; the small JSON summaries build-minerals.js reads stay
+scratch/rarity/raw/
+scratch/rarity/tool/
+# local secrets for scripts (Discord webhook etc.); app credentials live encrypted in %APPDATA%, never here
+.env
+.env.*
+creds.bin
+data.json

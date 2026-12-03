@@ -1,0 +1,56 @@
+name: CI
+
+# Every PR to main (and release/* branches): the test suite, then an unpacked electron-builder build to prove
+# packaging still works (native modules included). The installer itself is only built by release.yml.
+# Pushes to main are left to release.yml, as in Smart Citizen.
+
+on:
+  pull_request:
+    branches: [main, "release/**"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests + build verification
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build unpacked app
+        run: npm run dist:dir
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          $exe = "dist/win-unpacked/UEX Companion.exe"
+          if (-not (Test-Path $exe)) {
+            Write-Error "Expected build artifact not found: $exe"
+            Get-ChildItem dist -Recurse -Depth 1 | ForEach-Object { Write-Host $_.FullName }
+            exit 1
+          }
+          Write-Host "Build artifact verified: $exe"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: uex-companion-unpacked-${{ github.sha }}
+          path: dist/win-unpacked/
+          retention-days: 7
+          if-no-files-found: error

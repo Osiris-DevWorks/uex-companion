@@ -1,0 +1,4972 @@
+{
+  "distributions": [
+    {
+      "name": "Creature_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/creatures/creature_qualitydistribution_default.xml",
+      "min": 1,
+      "max": 1000,
+      "mean": 269,
+      "stddev": 254,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.12581,
+        "100-199": 0.1643,
+        "200-299": 0.18259,
+        "300-399": 0.17413,
+        "400-499": 0.1425,
+        "500-599": 0.10007,
+        "600-699": 0.06031,
+        "700-799": 0.03118,
+        "800-899": 0.01384,
+        "900-1000": 0.00527
+      }
+    },
+    {
+      "name": "FPSMineable_QualityDistribution_Carinite",
+      "path": "libs/foundry/records/crafting/qualitydistribution/fpsmineables/fpsmineable_qualitydistribution_carinite.xml",
+      "min": 501,
+      "max": 1000,
+      "mean": 203,
+      "stddev": 270,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.0,
+        "100-199": 0.0,
+        "200-299": 0.0,
+        "300-399": 0.0,
+        "400-499": 0.0,
+        "500-599": 0.48116,
+        "600-699": 0.28437,
+        "700-799": 0.14492,
+        "800-899": 0.06449,
+        "900-1000": 0.02506
+      }
+    },
+    {
+      "name": "FPSMineable_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/fpsmineables/fpsmineable_qualitydistribution_default.xml",
+      "min": 201,
+      "max": 1000,
+      "mean": 201,
+      "stddev": 298,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.0,
+        "100-199": 0.0,
+        "200-299": 0.2622,
+        "300-399": 0.2372,
+        "400-499": 0.18998,
+        "500-599": 0.13609,
+        "600-699": 0.0872,
+        "700-799": 0.04998,
+        "800-899": 0.02562,
+        "900-1000": 0.01175
+      }
+    },
+    {
+      "name": "GroundMineable_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/groundmineables/groundmineable_qualitydistribution_default.xml",
+      "min": 1,
+      "max": 1000,
+      "mean": 297,
+      "stddev": 256,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.11109,
+        "100-199": 0.1507,
+        "200-299": 0.17441,
+        "300-399": 0.17363,
+        "400-499": 0.14867,
+        "500-599": 0.1095,
+        "600-699": 0.06936,
+        "700-799": 0.03779,
+        "800-899": 0.01771,
+        "900-1000": 0.00714
+      }
+    },
+    {
+      "name": "Gatherable_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/harvestables/gatherable_qualitydistribution_default.xml",
+      "min": 1,
+      "max": 1000,
+      "mean": 269,
+      "stddev": 254,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.12581,
+        "100-199": 0.1643,
+        "200-299": 0.18259,
+        "300-399": 0.17413,
+        "400-499": 0.1425,
+        "500-599": 0.10007,
+        "600-699": 0.06031,
+        "700-799": 0.03118,
+        "800-899": 0.01384,
+        "900-1000": 0.00527
+      }
+    },
+    {
+      "name": "CommonShipMineable_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/commonshipmineable_qualitydistribution_default.xml",
+      "min": 501,
+      "max": 1000,
+      "mean": 500,
+      "stddev": 143,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.0,
+        "100-199": 0.0,
+        "200-299": 0.0,
+        "300-399": 0.0,
+        "400-499": 0.0,
+        "500-599": 0.51316,
+        "600-699": 0.32439,
+        "700-799": 0.12679,
+        "800-899": 0.03095,
+        "900-1000": 0.00471
+      }
+    },
+    {
+      "name": "EpicShipMineable_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/epicshipmineable_qualitydistribution_default.xml",
+      "min": 501,
+      "max": 1000,
+      "mean": 500,
+      "stddev": 190,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.0,
+        "100-199": 0.0,
+        "200-299": 0.0,
+        "300-399": 0.0,
+        "400-499": 0.0,
+        "500-599": 0.40224,
+        "600-699": 0.3101,
+        "700-799": 0.18045,
+        "800-899": 0.0801,
+        "900-1000": 0.02711
+      }
+    },
+    {
+      "name": "LegendaryShipMineable_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/legendaryshipmineable_qualitydistribution_default.xml",
+      "min": 501,
+      "max": 1000,
+      "mean": 500,
+      "stddev": 203,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.0,
+        "100-199": 0.0,
+        "200-299": 0.0,
+        "300-399": 0.0,
+        "400-499": 0.0,
+        "500-599": 0.38052,
+        "600-699": 0.30314,
+        "700-799": 0.1884,
+        "800-899": 0.0923,
+        "900-1000": 0.03564
+      }
+    },
+    {
+      "name": "RareShipMineable_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/rareshipmineable_qualitydistribution_default.xml",
+      "min": 501,
+      "max": 1000,
+      "mean": 500,
+      "stddev": 163,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.0,
+        "100-199": 0.0,
+        "200-299": 0.0,
+        "300-399": 0.0,
+        "400-499": 0.0,
+        "500-599": 0.45879,
+        "600-699": 0.32199,
+        "700-799": 0.15522,
+        "800-899": 0.05193,
+        "900-1000": 0.01205
+      }
+    },
+    {
+      "name": "UncommonShipMineable_QualityDistribution_Default",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/uncommonshipmineable_qualitydistribution_default.xml",
+      "min": 501,
+      "max": 1000,
+      "mean": 500,
+      "stddev": 150,
+      "kind": "truncated_normal",
+      "band_probability_continuous": {
+        "0-99": 0.0,
+        "100-199": 0.0,
+        "200-299": 0.0,
+        "300-399": 0.0,
+        "400-499": 0.0,
+        "500-599": 0.49274,
+        "600-699": 0.32457,
+        "700-799": 0.13777,
+        "800-899": 0.03807,
+        "900-1000": 0.00684
+      }
+    }
+  ],
+  "location_overrides": [
+    {
+      "name": "Creature_QualityDistribution_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/creatures/creature_qualitydistribution_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 1,
+            "max": 1000,
+            "mean": 295,
+            "stddev": 254,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "FPSMineable_QualityDistribution_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/fpsmineables/fpsmineable_qualitydistribution_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 201,
+            "max": 1000,
+            "mean": 209,
+            "stddev": 308,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GroundMineable_QualityDistribution_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/groundmineables/groundmineable_qualitydistribution_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 1,
+            "max": 1000,
+            "mean": 324,
+            "stddev": 256,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Gatherable_QualityDistribution_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/harvestables/gatherable_qualitydistribution_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 1,
+            "max": 1000,
+            "mean": 295,
+            "stddev": 254,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "CommonShipMineable_QualityOverride_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/commonshipmineable_qualityoverride_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 501,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 149,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "EpicShipMineable_QualityOverride_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/epicshipmineable_qualityoverride_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 501,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 207,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "LegendaryShipMineable_QualityOverride_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/legendaryshipmineable_qualityoverride_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 501,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "LegendaryShipMineable_QualityOverride_RCD",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/legendaryshipmineable_qualityoverride_rcd.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 501,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker",
+          "location_guid": "42f77630-6ab2-403b-8443-0dc2c35c8d61",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_001",
+          "location_guid": "36a9e3b4-cb53-4dab-8cf3-d630e1dc089f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_002",
+          "location_guid": "8c2ce601-f0a2-4ad2-8a3f-05f13d9e30cc",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_003",
+          "location_guid": "8d17a89a-0633-4df0-bbe4-992e56f4d769",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_004",
+          "location_guid": "859feef1-32af-4864-8870-57c662a15aca",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_005",
+          "location_guid": "5541f051-fa2f-4b4e-9a84-46c93408b801",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_006",
+          "location_guid": "67f1d2b2-821d-449d-a4b5-f5c97f29fa38",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_007",
+          "location_guid": "f0be1fe1-6072-4fa0-9029-4554ff07f8e4",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_008",
+          "location_guid": "ad396091-b2d0-4c8e-82b6-1fcbe7429a6a",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_009",
+          "location_guid": "9bc6e1e3-1faf-4bb0-a273-797e918d7231",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_010",
+          "location_guid": "680a5cf0-dc84-4de1-8582-966befa8abda",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_011",
+          "location_guid": "a8fbfd71-faca-4b96-97ba-71c53d0a290f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_012",
+          "location_guid": "39d3eeff-454f-4730-8cde-fea19bb81ab9",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_013",
+          "location_guid": "adcc3744-ad7e-4d8a-943e-f55653f0b40e",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_014",
+          "location_guid": "52d28464-6a08-43d3-abc9-18ca8b15cb38",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_015",
+          "location_guid": "324a5ea1-f580-4ac0-877f-d279a4c221d4",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_016",
+          "location_guid": "d899d7c3-8c0c-442c-9def-c4c37815659d",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_017",
+          "location_guid": "dea7dbcf-cc94-48f4-bdac-f2eb955c2d0d",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_018",
+          "location_guid": "d31686bd-a3fe-4f12-bb16-f3c2c0366bfb",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_019",
+          "location_guid": "c1f3b0be-1cd3-434f-a68d-27560416718f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_020",
+          "location_guid": "f1017b15-7cca-4f7d-bf33-16178571aa72",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_021",
+          "location_guid": "4643a0bf-1e85-46ca-817b-eb07b0116249",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_022",
+          "location_guid": "85ec7c84-9ff7-4400-bd35-5e8b20727aea",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_023",
+          "location_guid": "9ad3e571-bc7d-4423-987e-8d09838f0c5f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_024",
+          "location_guid": "af01f884-3261-4d8d-b4e8-988b87a914cc",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_025",
+          "location_guid": "33210fa5-559c-43c8-b3ad-2ec41fc31d52",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_026",
+          "location_guid": "1662aba5-c68d-4b28-ab39-045bb0748c8d",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_027",
+          "location_guid": "5ea8816e-5215-418f-a312-e9261b053c12",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_028",
+          "location_guid": "2336b147-35e2-4e3e-897d-5a5ad718ecce",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_029",
+          "location_guid": "9da55651-df7d-49be-ba05-548b744b7ddf",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_030",
+          "location_guid": "a90af2b5-2b54-4acd-bcb8-ac6c9cbff188",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_031",
+          "location_guid": "d7a48e5e-3648-4e7c-a28c-ff11a1405753",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_032",
+          "location_guid": "9e3bee94-dd4d-42aa-b345-c9ae453fef7d",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_034",
+          "location_guid": "f27576fa-efaa-49aa-8e74-b22b7dc50ea4",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_035",
+          "location_guid": "cb5bf63b-cf5b-48e0-8327-1063d1970754",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_033",
+          "location_guid": "7d215223-5688-4414-aabe-ff3724b9badd",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_036",
+          "location_guid": "f81abeac-6cf9-4e69-b3c5-c31fa06ba5d3",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_037",
+          "location_guid": "a60ba194-d4ce-4e6c-9849-0c3992b6738b",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_038",
+          "location_guid": "b2c07b4d-2df7-4b86-ba45-c15d9b7a0290",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_039",
+          "location_guid": "f6880b7f-770f-48ef-99de-540179f51f50",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_040",
+          "location_guid": "a4c1a6e3-5c98-4971-8e7b-71e54def7dfa",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_041",
+          "location_guid": "5a75f9de-f3ce-4310-a4cf-b6ce906ce0ab",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_042",
+          "location_guid": "9f1ea9bd-7a54-40ec-966e-37b478963b78",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_043",
+          "location_guid": "b6f5c396-3712-4435-8e1c-bf5fa3b1cd41",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_044",
+          "location_guid": "30d324ec-6352-48a5-83a3-b6090e693b39",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_045",
+          "location_guid": "1985c407-b02e-4044-a88e-e6e8474bd126",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_046",
+          "location_guid": "cd21a10b-9f77-4afb-a8cd-4f27bddec128",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_047",
+          "location_guid": "9474a0ca-26fe-4c7e-8fb0-7cb673d520d9",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_048",
+          "location_guid": "fa63870c-cbb3-4a7e-8967-9830b0c2bcf3",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_049",
+          "location_guid": "f2a8a7b6-1f34-441d-bc69-3cc638150d91",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_050",
+          "location_guid": "0d963aaa-7a1f-4b12-87fe-2c4ae48ded26",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_051",
+          "location_guid": "524d14d7-5752-4c07-9ddc-c3fe6b70c141",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_052",
+          "location_guid": "7f5437b5-b69d-4cb0-ae00-7d4c9e2471c0",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_053",
+          "location_guid": "c4b6f8d8-5ca8-4e04-8a0b-434044026747",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_054",
+          "location_guid": "65628b9f-6eb4-4c4c-b0a3-5197e5c30126",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_055",
+          "location_guid": "f8c90940-bbc4-4356-9f75-c2a55339c43f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_056",
+          "location_guid": "66afd75f-c41f-405d-ba4e-81706e2b73ff",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_057",
+          "location_guid": "5b3fa22b-8614-4859-8b50-c099897ad111",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_058",
+          "location_guid": "78f28dd0-5aa1-41f1-90af-b6e2a2250aef",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_059",
+          "location_guid": "0b7b5935-2d44-4a37-bb5d-c054a94cbe4e",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_060",
+          "location_guid": "a7fa4925-176c-4afc-9fb0-0044998419fa",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 225,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "RareShipMineable_QualityOverride_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/rareshipmineable_qualityoverride_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 501,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 173,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ShipMineable_QualityDistribution_Pyro_TEMPLATE",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/shipmineable_qualitydistribution_pyro_template.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 501,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 214,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "UncommonShipMineable_QualityOverride_Pyro",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/uncommonshipmineable_qualityoverride_pyro.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 501,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    },
+    {
+      "name": "UncommonShipMineable_QualityOverride_Torite",
+      "path": "libs/foundry/records/crafting/qualitydistribution/shipmineables/uncommonshipmineable_qualityoverride_torite.xml",
+      "entries": [
+        {
+          "location": "PyroSolarSystem",
+          "location_guid": "286cb603-b4ae-4279-80a1-d4505fee1916",
+          "distribution": {
+            "min": 501,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker",
+          "location_guid": "42f77630-6ab2-403b-8443-0dc2c35c8d61",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_001",
+          "location_guid": "36a9e3b4-cb53-4dab-8cf3-d630e1dc089f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_002",
+          "location_guid": "8c2ce601-f0a2-4ad2-8a3f-05f13d9e30cc",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_003",
+          "location_guid": "8d17a89a-0633-4df0-bbe4-992e56f4d769",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_004",
+          "location_guid": "859feef1-32af-4864-8870-57c662a15aca",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_005",
+          "location_guid": "5541f051-fa2f-4b4e-9a84-46c93408b801",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_006",
+          "location_guid": "67f1d2b2-821d-449d-a4b5-f5c97f29fa38",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_007",
+          "location_guid": "f0be1fe1-6072-4fa0-9029-4554ff07f8e4",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_008",
+          "location_guid": "ad396091-b2d0-4c8e-82b6-1fcbe7429a6a",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_009",
+          "location_guid": "9bc6e1e3-1faf-4bb0-a273-797e918d7231",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_010",
+          "location_guid": "680a5cf0-dc84-4de1-8582-966befa8abda",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_011",
+          "location_guid": "a8fbfd71-faca-4b96-97ba-71c53d0a290f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_012",
+          "location_guid": "39d3eeff-454f-4730-8cde-fea19bb81ab9",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_013",
+          "location_guid": "adcc3744-ad7e-4d8a-943e-f55653f0b40e",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_014",
+          "location_guid": "52d28464-6a08-43d3-abc9-18ca8b15cb38",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_015",
+          "location_guid": "324a5ea1-f580-4ac0-877f-d279a4c221d4",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_016",
+          "location_guid": "d899d7c3-8c0c-442c-9def-c4c37815659d",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_017",
+          "location_guid": "dea7dbcf-cc94-48f4-bdac-f2eb955c2d0d",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_018",
+          "location_guid": "d31686bd-a3fe-4f12-bb16-f3c2c0366bfb",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_019",
+          "location_guid": "c1f3b0be-1cd3-434f-a68d-27560416718f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_020",
+          "location_guid": "f1017b15-7cca-4f7d-bf33-16178571aa72",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_021",
+          "location_guid": "4643a0bf-1e85-46ca-817b-eb07b0116249",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_022",
+          "location_guid": "85ec7c84-9ff7-4400-bd35-5e8b20727aea",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_023",
+          "location_guid": "9ad3e571-bc7d-4423-987e-8d09838f0c5f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_024",
+          "location_guid": "af01f884-3261-4d8d-b4e8-988b87a914cc",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_025",
+          "location_guid": "33210fa5-559c-43c8-b3ad-2ec41fc31d52",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_026",
+          "location_guid": "1662aba5-c68d-4b28-ab39-045bb0748c8d",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_027",
+          "location_guid": "5ea8816e-5215-418f-a312-e9261b053c12",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_028",
+          "location_guid": "2336b147-35e2-4e3e-897d-5a5ad718ecce",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_029",
+          "location_guid": "9da55651-df7d-49be-ba05-548b744b7ddf",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_030",
+          "location_guid": "a90af2b5-2b54-4acd-bcb8-ac6c9cbff188",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_031",
+          "location_guid": "d7a48e5e-3648-4e7c-a28c-ff11a1405753",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_032",
+          "location_guid": "9e3bee94-dd4d-42aa-b345-c9ae453fef7d",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_033",
+          "location_guid": "7d215223-5688-4414-aabe-ff3724b9badd",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_034",
+          "location_guid": "f27576fa-efaa-49aa-8e74-b22b7dc50ea4",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_035",
+          "location_guid": "cb5bf63b-cf5b-48e0-8327-1063d1970754",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_036",
+          "location_guid": "f81abeac-6cf9-4e69-b3c5-c31fa06ba5d3",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_037",
+          "location_guid": "a60ba194-d4ce-4e6c-9849-0c3992b6738b",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_038",
+          "location_guid": "b2c07b4d-2df7-4b86-ba45-c15d9b7a0290",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_039",
+          "location_guid": "f6880b7f-770f-48ef-99de-540179f51f50",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_040",
+          "location_guid": "a4c1a6e3-5c98-4971-8e7b-71e54def7dfa",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_041",
+          "location_guid": "5a75f9de-f3ce-4310-a4cf-b6ce906ce0ab",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_042",
+          "location_guid": "9f1ea9bd-7a54-40ec-966e-37b478963b78",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_043",
+          "location_guid": "b6f5c396-3712-4435-8e1c-bf5fa3b1cd41",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_044",
+          "location_guid": "30d324ec-6352-48a5-83a3-b6090e693b39",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_045",
+          "location_guid": "1985c407-b02e-4044-a88e-e6e8474bd126",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_046",
+          "location_guid": "cd21a10b-9f77-4afb-a8cd-4f27bddec128",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_047",
+          "location_guid": "9474a0ca-26fe-4c7e-8fb0-7cb673d520d9",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_048",
+          "location_guid": "fa63870c-cbb3-4a7e-8967-9830b0c2bcf3",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_049",
+          "location_guid": "f2a8a7b6-1f34-441d-bc69-3cc638150d91",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_050",
+          "location_guid": "0d963aaa-7a1f-4b12-87fe-2c4ae48ded26",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_051",
+          "location_guid": "524d14d7-5752-4c07-9ddc-c3fe6b70c141",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_052",
+          "location_guid": "7f5437b5-b69d-4cb0-ae00-7d4c9e2471c0",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_053",
+          "location_guid": "c4b6f8d8-5ca8-4e04-8a0b-434044026747",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_054",
+          "location_guid": "65628b9f-6eb4-4c4c-b0a3-5197e5c30126",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_055",
+          "location_guid": "f8c90940-bbc4-4356-9f75-c2a55339c43f",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_056",
+          "location_guid": "66afd75f-c41f-405d-ba4e-81706e2b73ff",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_057",
+          "location_guid": "5b3fa22b-8614-4859-8b50-c099897ad111",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_058",
+          "location_guid": "78f28dd0-5aa1-41f1-90af-b6e2a2250aef",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_059",
+          "location_guid": "0b7b5935-2d44-4a37-bb5d-c054a94cbe4e",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        },
+        {
+          "location": "AsteroidClusterBase_Nyx_Rockcracker_060",
+          "location_guid": "a7fa4925-176c-4afc-9fb0-0044998419fa",
+          "distribution": {
+            "min": 651,
+            "max": 1000,
+            "mean": 500,
+            "stddev": 159,
+            "kind": "truncated_normal"
+          }
+        }
+      ]
+    }
+  ],
+  "quantizations": [
+    {
+      "name": "Quantization_Agricium",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_agricium.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 346
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 588
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 667
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 796
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 852
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 943
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 971
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Aluminum",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_aluminum.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 318
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 511
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 614
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 783
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 896
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 919
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 953
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_AmoishiPlague",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_amoishiplague.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 313
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 566
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 636
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 732
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 852
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 906
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 984
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Aphorite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_aphorite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 348
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 523
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 686
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 717
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 861
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 916
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 975
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Armillaria",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_armillaria.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 328
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 584
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 686
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 765
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 810
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 907
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 967
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Aslarite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_aslarite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 287
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 575
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 602
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 741
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 854
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 927
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 963
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Beradom",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_beradom.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 287
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 578
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 656
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 723
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 881
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 937
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 969
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Beryl",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_beryl.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 324
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 547
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 677
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 717
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 860
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 937
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 955
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Bexalite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_bexalite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 302
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 597
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 632
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 756
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 875
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 941
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 959
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_BlueBilva",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_bluebilva.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 358
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 584
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 632
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 795
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 895
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 929
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 985
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Borase",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_borase.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 359
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 584
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 676
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 743
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 892
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 903
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 976
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Carinite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_carinite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 273
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 554
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 647
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 716
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 880
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 909
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 959
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Copper",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_copper.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 359
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 593
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 652
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 742
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 855
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 917
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 958
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Corundum",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_corundum.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 309
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 504
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 665
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 793
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 886
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 904
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 971
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_DecariPod",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_decaripod.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 393
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 505
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 655
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 790
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 883
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 940
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 998
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_DegnousRoot",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_degnousroot.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 252
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 524
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 634
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 785
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 829
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 934
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 980
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Dolivine",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_dolivine.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 304
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 577
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 621
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 743
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 886
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 901
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 957
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Feynmaline",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_feynmaline.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 371
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 561
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 682
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 769
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 880
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 906
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 965
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Fotia",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_fotia.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 386
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 539
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 687
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 785
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 830
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 905
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 989
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_GaspingWeevilEggs",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_gaspingweevileggs.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 354
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 305
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 600
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 748
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 841
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 927
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 988
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Glacosite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_glacosite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 360
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 567
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 678
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 724
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 857
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 916
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 972
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Gold",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_gold.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 264
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 553
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 644
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 786
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 864
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 916
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 959
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_GoldenMedmon",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_goldenmedmon.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 361
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 508
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 687
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 743
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 882
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 901
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 984
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Hadanite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_hadanite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 274
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 526
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 665
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 762
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 867
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 916
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 959
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_HeartOfTheWoods",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_heartofthewoods.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 398
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 544
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 604
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 771
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 896
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 945
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 993
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Hephaestanite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_hephaestanite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 330
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 572
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 692
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 758
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 896
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 916
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 975
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Iron",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_iron.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 325
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 521
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 664
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 710
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 874
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 907
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 970
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Jaclium",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_jaclium.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 284
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 576
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 607
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 781
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 864
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 941
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 955
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Janalite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_janalite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 269
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 596
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 632
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 732
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 898
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 926
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 964
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_JumpingLimes",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_jumpinglimes.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 312
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 525
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 680
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 722
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 815
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 926
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 985
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_KopionHorn",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_kopionhorn.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 259
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 511
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 661
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 776
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 838
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 947
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 992
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Laranite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_laranite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 298
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 510
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 698
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 707
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 858
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 910
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 975
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Lindinium",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_lindinium.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 305
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 585
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 618
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 729
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 853
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 930
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 954
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_MarokPearl",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_marokpearl.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 281
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 505
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 679
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 734
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 866
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 903
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 987
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Ouratite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_ouratite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 310
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 523
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 647
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 779
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 860
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 912
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 960
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Oza",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_oza.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 270
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 561
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 654
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 708
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 871
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 944
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 966
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Pingala",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_pingala.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 368
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 513
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 601
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 730
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 884
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 947
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 980
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Pitambu",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_pitambu.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 329
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 599
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 697
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 781
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 820
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 911
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 979
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Prota",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_prota.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 368
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 533
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 678
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 788
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 809
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 931
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 987
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Quantainium",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_quantainium.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 344
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 514
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 669
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 762
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 852
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 901
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 974
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Quartz",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_quartz.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 330
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 522
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 641
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 710
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 899
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 914
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 969
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_QuasiEgg",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_quasiegg.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 349
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 545
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 625
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 790
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 889
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 918
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 978
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_QuasiTongue",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_quasitongue.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 254
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 548
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 661
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 776
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 858
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 907
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 968
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_RantaDung",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_rantadung.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 263
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 558
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 692
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 739
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 856
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 920
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 996
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_RawIce",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_rawice.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 322
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 561
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 659
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 714
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 873
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 922
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 966
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_RevenantPod",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_revenantpod.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 379
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 541
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 694
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 793
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 881
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 919
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 962
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Riccite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_riccite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 325
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 525
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 671
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 743
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 870
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 942
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 965
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Sadaryx",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_sadaryx.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 258
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 510
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 688
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 797
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 865
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 940
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 971
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Saldynium",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_saldynium.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 301
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 575
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 674
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 757
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 861
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 938
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 955
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Savrilium",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_savrilium.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 322
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 580
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 636
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 776
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 878
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 905
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 967
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Silicon",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_silicon.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 310
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 510
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 672
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 782
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 889
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 926
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 968
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_SpiralFruit",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_spiralfruit.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 302
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 520
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 672
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 750
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 872
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 934
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 978
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Stileron",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_stileron.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 330
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 517
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 681
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 747
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 874
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 947
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 972
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_SunsetBerry",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_sunsetberry.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 266
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 555
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 679
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 711
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 830
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 938
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 973
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Taranite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_taranite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 310
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 525
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 646
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 718
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 853
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 925
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 957
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_TEMPLATE",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_template.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 322
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 561
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 659
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 714
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 873
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 922
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 966
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Tin",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_tin.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 340
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 537
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 664
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 704
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 880
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 940
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 964
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Titanium",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_titanium.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 295
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 516
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 622
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 784
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 866
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 916
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 959
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Torite",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_torite.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 262
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 528
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 661
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 785
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 873
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 944
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 951
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_Tungsten",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_tungsten.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 363
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 530
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 662
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 787
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 858
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 902
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 964
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_VLKFang",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_vlkfang.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 294
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 529
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 640
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 761
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 868
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 902
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 951
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_VLKPearl",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_vlkpearl.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 396
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 584
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 660
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 790
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 834
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 912
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 964
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    },
+    {
+      "name": "Quantization_YormandiEye",
+      "path": "libs/foundry/records/crafting/qualityquantization/quantization_yormandieye.xml",
+      "bands": [
+        {
+          "start": 0,
+          "end": 399,
+          "mappedValue": 391
+        },
+        {
+          "start": 400,
+          "end": 599,
+          "mappedValue": 515
+        },
+        {
+          "start": 600,
+          "end": 699,
+          "mappedValue": 663
+        },
+        {
+          "start": 700,
+          "end": 799,
+          "mappedValue": 794
+        },
+        {
+          "start": 800,
+          "end": 899,
+          "mappedValue": 807
+        },
+        {
+          "start": 900,
+          "end": 949,
+          "mappedValue": 938
+        },
+        {
+          "start": 950,
+          "end": 998,
+          "mappedValue": 978
+        },
+        {
+          "start": 999,
+          "end": 1000,
+          "mappedValue": 1000
+        }
+      ]
+    }
+  ],
+  "resource_types_with_quality": [
+    {
+      "resource": "Aphorite",
+      "display": "Aphorite",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Aphorite"
+    },
+    {
+      "resource": "Beradom",
+      "display": "Beradom",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Beradom"
+    },
+    {
+      "resource": "Carinite",
+      "display": "Carinite",
+      "distribution": "FPSMineable_QualityDistribution_Carinite",
+      "location_override": null,
+      "quantization": "Quantization_Carinite"
+    },
+    {
+      "resource": "CarinitePure",
+      "display": "Carinite (Pure)",
+      "distribution": "FPSMineable_QualityDistribution_Carinite",
+      "location_override": null,
+      "quantization": "Quantization_Carinite"
+    },
+    {
+      "resource": "Dolivine",
+      "display": "Dolivine",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Dolivine"
+    },
+    {
+      "resource": "Feynmaline",
+      "display": "Feynmaline",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Feynmaline"
+    },
+    {
+      "resource": "Glacosite",
+      "display": "Glacosite",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Glacosite"
+    },
+    {
+      "resource": "Hadanite",
+      "display": "Hadanite",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Hadanite"
+    },
+    {
+      "resource": "Janalite",
+      "display": "Janalite",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Janalite"
+    },
+    {
+      "resource": "KopionHorn",
+      "display": "Kopion Horn",
+      "distribution": "Gatherable_QualityDistribution_Default",
+      "location_override": null,
+      "quantization": "Quantization_KopionHorn"
+    },
+    {
+      "resource": "MarokPearl",
+      "display": "Marok Gem",
+      "distribution": "Gatherable_QualityDistribution_Default",
+      "location_override": null,
+      "quantization": "Quantization_MarokPearl"
+    },
+    {
+      "resource": "Ore_Agricium",
+      "display": "Agricium (Ore)",
+      "distribution": "UncommonShipMineable_QualityDistribution_Default",
+      "location_override": "UncommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Agricium"
+    },
+    {
+      "resource": "Ore_Aluminum",
+      "display": "Aluminum (Ore)",
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "CommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Aluminum"
+    },
+    {
+      "resource": "Ore_Borase",
+      "display": "Borase (Ore)",
+      "distribution": "RareShipMineable_QualityDistribution_Default",
+      "location_override": "RareShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Borase"
+    },
+    {
+      "resource": "Ore_Copper",
+      "display": "Copper (Ore)",
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "CommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Copper"
+    },
+    {
+      "resource": "Ore_Gold",
+      "display": "Gold (Ore)",
+      "distribution": "RareShipMineable_QualityDistribution_Default",
+      "location_override": "RareShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Gold"
+    },
+    {
+      "resource": "Ore_Iron",
+      "display": null,
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "CommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Iron"
+    },
+    {
+      "resource": "Ore_Jaclium",
+      "display": "Jaclium (Ore)",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Jaclium"
+    },
+    {
+      "resource": "Ore_Lindinium",
+      "display": "Lindinium (Ore)",
+      "distribution": "EpicShipMineable_QualityDistribution_Default",
+      "location_override": "EpicShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Lindinium"
+    },
+    {
+      "resource": "Ore_Riccite",
+      "display": "Riccite (Ore)",
+      "distribution": "EpicShipMineable_QualityDistribution_Default",
+      "location_override": "EpicShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Riccite"
+    },
+    {
+      "resource": "Ore_Saldynium",
+      "display": "Saldynium (Ore)",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": "FPSMineable_QualityDistribution_Pyro",
+      "quantization": "Quantization_Saldynium"
+    },
+    {
+      "resource": "Ore_Savrilium",
+      "display": "Savrilium (Ore)",
+      "distribution": "LegendaryShipMineable_QualityDistribution_Default",
+      "location_override": "LegendaryShipMineable_QualityOverride_RCD",
+      "quantization": "Quantization_Savrilium"
+    },
+    {
+      "resource": "Ore_Stileron",
+      "display": "Stileron (Ore)",
+      "distribution": "LegendaryShipMineable_QualityDistribution_Default",
+      "location_override": "LegendaryShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Stileron"
+    },
+    {
+      "resource": "Ore_Tin",
+      "display": "Tin (Ore)",
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "CommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Tin"
+    },
+    {
+      "resource": "Ore_Titanium",
+      "display": "Titanium (Ore)",
+      "distribution": "UncommonShipMineable_QualityDistribution_Default",
+      "location_override": "UncommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Titanium"
+    },
+    {
+      "resource": "Ore_Torite",
+      "display": "Torite (Ore)",
+      "distribution": "UncommonShipMineable_QualityDistribution_Default",
+      "location_override": "UncommonShipMineable_QualityOverride_Torite",
+      "quantization": "Quantization_Torite"
+    },
+    {
+      "resource": "Ore_Tungsten",
+      "display": "Tungsten (Ore)",
+      "distribution": "UncommonShipMineable_QualityDistribution_Default",
+      "location_override": "UncommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Tungsten"
+    },
+    {
+      "resource": "QuasiEgg",
+      "display": "Desert Quasi Grazer Egg",
+      "distribution": "Gatherable_QualityDistribution_Default",
+      "location_override": null,
+      "quantization": "Quantization_QuasiEgg"
+    },
+    {
+      "resource": "RawOuratite",
+      "display": "Raw Ouratite",
+      "distribution": "EpicShipMineable_QualityDistribution_Default",
+      "location_override": "EpicShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Ouratite"
+    },
+    {
+      "resource": "RawSilicon",
+      "display": null,
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "CommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Silicon"
+    },
+    {
+      "resource": "Raw_Aslarite",
+      "display": "Aslarite (Raw)",
+      "distribution": "UncommonShipMineable_QualityDistribution_Default",
+      "location_override": "UncommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Aslarite"
+    },
+    {
+      "resource": "Raw_Beryl",
+      "display": "Beryl (Raw)",
+      "distribution": "RareShipMineable_QualityDistribution_Default",
+      "location_override": "RareShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Beryl"
+    },
+    {
+      "resource": "Raw_Bexalite",
+      "display": "Bexalite (Raw)",
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "ShipMineable_QualityDistribution_Pyro_TEMPLATE",
+      "quantization": "Quantization_Bexalite"
+    },
+    {
+      "resource": "Raw_Corundum",
+      "display": "Corundum (Raw)",
+      "distribution": "RareShipMineable_QualityDistribution_Default",
+      "location_override": "RareShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Corundum"
+    },
+    {
+      "resource": "Raw_Diamond",
+      "display": "Diamond (Raw)",
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": null,
+      "quantization": null
+    },
+    {
+      "resource": "Raw_Hephaestanite",
+      "display": null,
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "CommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Hephaestanite"
+    },
+    {
+      "resource": "Raw_Ice",
+      "display": null,
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "CommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_RawIce"
+    },
+    {
+      "resource": "Raw_Laranite",
+      "display": "Laranite (Raw)",
+      "distribution": "UncommonShipMineable_QualityDistribution_Default",
+      "location_override": "UncommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Laranite"
+    },
+    {
+      "resource": "Raw_Quantainium",
+      "display": "Quantainium (Raw)",
+      "distribution": "LegendaryShipMineable_QualityDistribution_Default",
+      "location_override": "LegendaryShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Quantainium"
+    },
+    {
+      "resource": "Raw_Quartz",
+      "display": "Quartz (Raw)",
+      "distribution": "CommonShipMineable_QualityDistribution_Default",
+      "location_override": "CommonShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Quartz"
+    },
+    {
+      "resource": "Raw_Taranite",
+      "display": "Taranite (Raw)",
+      "distribution": "RareShipMineable_QualityDistribution_Default",
+      "location_override": "RareShipMineable_QualityOverride_Pyro",
+      "quantization": "Quantization_Taranite"
+    },
+    {
+      "resource": "Sadaryx",
+      "display": "Sadaryx",
+      "distribution": "FPSMineable_QualityDistribution_Default",
+      "location_override": null,
+      "quantization": "Quantization_Sadaryx"
+    },
+    {
+      "resource": "Vlk_Fang",
+      "display": "Valakkar Fang",
+      "distribution": "Gatherable_QualityDistribution_Default",
+      "location_override": null,
+      "quantization": "Quantization_VLKFang"
+    },
+    {
+      "resource": "YormandiEye",
+      "display": "Yormandi Eye",
+      "distribution": "Gatherable_QualityDistribution_Default",
+      "location_override": null,
+      "quantization": "Quantization_YormandiEye"
+    }
+  ]
+}
