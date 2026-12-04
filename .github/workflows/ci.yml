@@ -2,7 +2,10 @@ name: CI
 
 # Every PR to main (and release/* branches): the test suite, then an unpacked electron-builder build to prove
 # packaging still works (native modules included). The installer itself is only built by release.yml.
-# Pushes to main are left to release.yml, as in Smart Citizen.
+# Under the Osiris DevWorks pipeline (CLAUDE.md) features are pushed straight to release/X.Y.Z with no PR, so
+# this runs once per release, on the release/X.Y.Z -> main PR, plus hotfix, contributor and Dependabot PRs.
+# Its unpacked build is what Amr runs docs/TEST_PLAN.md on, so it is kept 30 days.
+# Never add a push trigger here: pushes to main are left to release.yml, as in Smart Citizen.
 
 on:
   pull_request:
@@ -52,5 +55,5 @@ jobs:
         with:
           name: uex-companion-unpacked-${{ github.sha }}
           path: dist/win-unpacked/
-          retention-days: 7
+          retention-days: 30
           if-no-files-found: error
