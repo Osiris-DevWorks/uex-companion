@@ -56,7 +56,7 @@ jobs:
 
     steps:
       - name: Checkout (at tag, branch HEAD, or dispatch input)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && inputs.test_build != true && github.event.inputs.tag || github.ref }}
           fetch-depth: 0
@@ -119,7 +119,7 @@ jobs:
 
       - name: Set up Node 22
         if: steps.gate.outputs.skip == 'false'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
           node-version: "22"
           cache: npm
@@ -134,7 +134,7 @@ jobs:
 
       - name: Azure login (code signing)
         if: steps.gate.outputs.skip == 'false' && env.SIGN == 'true'
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -192,7 +192,7 @@ jobs:
 
       - name: Upload test build
         if: steps.gate.outputs.skip == 'false' && steps.resolve.outputs.trigger == 'test'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: uex-companion-signed-test-${{ github.sha }}
           path: |
@@ -230,7 +230,7 @@ jobs:
       - name: Attest build provenance
         # `gh attestation verify <file> --repo Osiris-DevWorks/uex-companion` checks a download.
         if: steps.gate.outputs.skip == 'false' && steps.resolve.outputs.trigger != 'test'
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: |
             ${{ steps.artifacts.outputs.installer_path }}
@@ -238,7 +238,7 @@ jobs:
 
       - name: Publish GitHub Release
         if: steps.gate.outputs.skip == 'false' && steps.resolve.outputs.trigger != 'test'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.resolve.outputs.tag }}
           name: "UEX Companion ${{ steps.resolve.outputs.tag }}"
@@ -255,7 +255,7 @@ jobs:
 
       - name: Scan release files on VirusTotal
         if: steps.gate.outputs.skip == 'false' && steps.resolve.outputs.trigger != 'test' && env.VT_KEY_SET == 'true'
-        uses: crazy-max/ghaction-virustotal@d34968c958ae283fe976efed637081b9f9dcf74f # v4.2.0
+        uses: crazy-max/ghaction-virustotal@936d8c5c00afe97d3d9a1af26d017cfdf26800a2 # v5.0.0
         with:
           vt_api_key: ${{ secrets.VIRUSTOTAL_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
