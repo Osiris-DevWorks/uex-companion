@@ -23,7 +23,7 @@
   function fresh() {
     const l = L.newListing();
     return { id: 'W' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), step: 0, l: l, sources: [], mode: 'compose', layout: 'auto',
-      quality: true, startQ: 500, pricingImage: true, includeOriginals: false, priceKey: '', customPrice: null, info: null, table: null, carried: null, options: null,
+      quality: true, startQ: 500, pricingImage: false, includeOriginals: false, priceKey: '', customPrice: null, info: null, table: null, carried: null, options: null,
       built: false, dirty: true, mc: market.context(), q: '' };
   }
   function W() { if (!S.wizard) S.wizard = fresh(); return S.wizard; }

@@ -237,6 +237,11 @@ test('compose: grid auto-columns, centred short last row, featured splits varian
   assert.ok(f.cells[0].img.h > f.cells[1].img.h * 2);
 });
 
+test('the pricing image is off by default for new compositions and can be turned on', () => {
+  assert.equal(compose.newPricing().enabled, false);
+  assert.equal(compose.newPricing({ enabled: true }).enabled, true);
+});
+
 test('compose.fit contains and centres, honouring scale', () => {
   assert.deepEqual(compose.fit(200, 100, { x: 0, y: 0, w: 100, h: 100 }, 1), { x: 0, y: 25, w: 100, h: 50 });
   assert.deepEqual(compose.fit(200, 100, { x: 0, y: 0, w: 100, h: 100 }, 0.5), { x: 25, y: 37.5, w: 50, h: 25 });
