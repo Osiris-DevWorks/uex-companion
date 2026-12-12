@@ -12,9 +12,9 @@
  *   otherwise; null while the user's UEX deals are not loaded.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else { root.UEX = root.UEX || {}; root.UEX.margin = factory(); }
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./pricing'));
+  else { root.UEX = root.UEX || {}; root.UEX.margin = factory(root.UEX.pricing); }
+})(typeof self !== 'undefined' ? self : this, function (P) {
   'use strict';
 
   const DEFAULT_THRESHOLDS = { A: 5, B: 3, C: 2, D: 1.5 };
@@ -178,6 +178,12 @@
       sellers: sell.length, buyOrders: buy.length, soldOut: soldOut, listingWeeks: weeks,
       // demand: how many different people have a WTB (buy) listing up for it
       buyers: buy.map(function (r, i) { return String(r.user_username || r.user_name || '#' + i).toLowerCase(); }).filter(function (u, i, a) { return a.indexOf(u) === i; }).length,
+      // the WTB listings themselves, for the WTB dialog (v1.9.29): price 0 = no price given (negotiable)
+      wtb: buy.map(function (r) {
+        return { user: String(r.user_username || r.user_name || ''), price: Number(r.price) || 0, currency: r.currency || 'UEC', unit: r.unit || '',
+          quality: qOf(r) > 1 ? qOf(r) : 0, title: String(r.title || ''), description: String(r.description || '').slice(0, 400),
+          url: r.slug ? 'https://uexcorp.space/marketplace/item/info/' + r.slug + '/' : '', added: Number(r.date_added) || 0 };
+      }),
       sellThrough: sell.length ? soldOut / weeks : null,
       trend: busiest && busiest.week && busiest.month ? busiest.week / busiest.month - 1 : null,
       tiers: ts, busiest: busiest,
@@ -242,6 +248,31 @@
     return m ? Object.assign({ tier: t, complete: c.complete !== false }, m) : { tier: t, price: t.price, cost: null };
   }
 
-  return { DEFAULT_THRESHOLDS, GRADES, RANK, HEAT, heatOf, SORTS, thresholds, of, grade, label, costOf, row, sort, filter, text,
+  /**
+   * WTB offers worth answering (Amr 2026-12-04: hide lowballs). An offer is kept when it gives no price (0: negotiable,
+   * often with the price in its text) or is at least minPct % of your price for it: the band price for its stated
+   * quality when it has one and you have a table, else your list price. Without a price of yours everything is kept.
+   * o = { price, table, step, minPct (default 80) }. Returns { shown, hidden, buyers (distinct users shown) }, each offer
+   * with ref (your price it was compared with) and pct (offer / ref x 100, null without either).
+   */
+  const DEFAULT_WTB_MIN_PCT = 80;
+  function wtbOffers(list, o) {
+    o = o || {};
+    const minPct = o.minPct != null && o.minPct >= 0 ? Number(o.minPct) : DEFAULT_WTB_MIN_PCT, price = Number(o.price) || 0;
+    const bp = o.table && price > 0 ? P.bandPrices(o.table, price, o.step) : null;
+    const shown = [], hidden = [];
+    (list || []).forEach(function (w) {
+      let ref = price;
+      if (bp && w.quality > 1) { const i = P.bandForQuality(o.table, w.quality); if (i >= 0 && bp[i] > 0) ref = bp[i]; }
+      const x = Object.assign({}, w, { ref: ref || null, pct: ref > 0 && w.price > 0 ? w.price / ref * 100 : null });
+      (w.price <= 0 || !(ref > 0) || x.pct >= minPct ? shown : hidden).push(x);
+    });
+    const byOffer = function (a, b) { return (b.pct == null ? 1e9 : b.pct) - (a.pct == null ? 1e9 : a.pct) || b.added - a.added; };
+    shown.sort(byOffer); hidden.sort(byOffer);
+    const buyers = shown.map(function (w) { return w.user.toLowerCase(); }).filter(function (u, i, a) { return a.indexOf(u) === i; }).length;
+    return { shown: shown, hidden: hidden, buyers: buyers, minPct: minPct };
+  }
+
+  return { DEFAULT_WTB_MIN_PCT, wtbOffers, DEFAULT_THRESHOLDS, GRADES, RANK, HEAT, heatOf, SORTS, thresholds, of, grade, label, costOf, row, sort, filter, text,
     DEFAULT_MARKET_RULE, marketStats, marketHeat, tierFor, attention, marketMargin };
 });

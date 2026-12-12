@@ -5,6 +5,25 @@
 
   const STEPS = tables.STEPS;
 
+  /** Sync from UEX: imports your active UEX listings (with their photos) and refreshes ids and expiry on known ones.
+   *  Shared by the Published listings button and the startup refresh. Returns { username, rows, created, updated, photoErrs }. */
+  async function syncMine() {
+    const r = await bridge.fetchMyListings(); if (!r.ok) throw new Error(r.error);
+    const res = L.mergeRemote(S.listings, r.data.rows);
+    let photoErrs = 0;
+    for (const l of res.created) {
+      l.assetFolder = L.assetFolderName(l, S.listings.concat(res.created).filter(function (x) { return x !== l && x.assetFolder; }).map(function (x) { return x.assetFolder; }));
+      const photos = L.remotePhotos(r.data.rows.find(function (x) { return Number(x.id) === l.posted[0].id_listing; }));
+      for (let i = 0; i < photos.length; i++) {
+        const d = await bridge.downloadImage({ url: photos[i], folder: l.assetFolder, name: 'uex-' + l.posted[0].id_listing + '-' + (i + 1) });
+        if (d.ok) l.images.push(d.data.path); else photoErrs++;
+      }
+      S.listings.push(l);
+    }
+    S.save();
+    return { username: r.data.username, rows: r.data.rows.length, created: res.created, updated: res.updated, photoErrs: photoErrs };
+  }
+
   function libraryTables() {
     const out = [];
     Object.keys(PR.tables).forEach(function (k) { out.push({ key: k, name: PR.tables[k].name, table: PR.tables[k] }); });
@@ -30,6 +49,41 @@
   // =============================================================== LISTINGS / LIVE POSTS
   // Same list + editor for both tabs: "listings" holds drafts and sandbox-posted listings, "live" holds listings with
   // an unexpired LIVE post (L.isLive). Posting live moves a listing across; deleting its live post moves it back.
+  // ---- stock on live listings (shared by Published listings and the listing editor)
+  const STOCK_IN = 99;
+  function stockableLive(l) { return L.isLive(l) && l.operation !== 'buy'; }
+  function liveIds(l) {
+    const now = Date.now();
+    return (l.posted || []).filter(function (p) { return p.production && p.id_listing && !(p.expires && now > p.expires); }).map(function (p) { return p.id_listing; });
+  }
+  function stockIn(l) { return l.in_stock == null || Number(l.in_stock) > 0; }
+  /** A typed stock: a whole number >= 0, else null. */
+  function stockNum(v) { const s = String(v == null ? '' : v).replace(/[, ]/g, ''); if (!/^\d+$/.test(s)) return null; return Number(s); }
+  /** Sets the stock of `list` on UEX one listing at a time (in place, no repost). onProgress(done, total). Returns the failures. */
+  async function setLiveStock(list, n, onProgress) {
+    const todo = list.filter(function (l) { return stockableLive(l) && liveIds(l).length; });
+    if (!todo.length) return null;
+    const what = todo.length === 1 ? '"' + (todo[0].label || todo[0].title) + '"' : todo.length + ' LIVE listings';
+    if (S.settings.confirmProduction && !(await ui.confirmBox('Set the stock of ' + what + ' to ' + n + (n ? '' : ' (out of stock)') + '?',
+      'UEX changes the stock in place. Nothing is reposted.' + (n ? '' : ' A stock of 0 shows the listing as sold out.'), 'Yes, set stock', !n))) return null;
+    const fails = [];
+    let done = 0;
+    for (const l of todo) {
+      let ok = true;
+      for (const id of liveIds(l)) {
+        const r = await bridge.setStock({ id: id, in_stock: n, production: true, title: l.label || l.title });
+        if (!r.ok) { ok = false; fails.push((l.label || l.title) + ': ' + r.error); }
+      }
+      if (ok) l.in_stock = n;
+      if (onProgress) onProgress(++done, todo.length);
+    }
+    S.save();
+    if (fails.length) { const close = ui.modal(h('div', {}, h('h1', { text: 'Some stock changes failed' }), h('ul', {}, fails.map(function (f) { return h('li', { text: f }); })),
+      h('div', { class: 'row' }, h('div', { class: 'spacer' }), h('button', { class: 'b', text: 'Close', onclick: function () { close(); } })))); }
+    else ui.toast((todo.length === 1 ? '"' + (todo[0].label || todo[0].title) + '"' : todo.length + ' listings') + ' set to ' + (n ? 'stock ' + n : 'out of stock') + ' on UEX.', 'ok');
+    return fails;
+  }
+
   function listingsView(main, mode) {
     const live = mode === 'live';
     const inTab = function (l) { return L.isLive(l) === live; };
@@ -63,7 +117,7 @@
       // demand: WTB listings for the item on UEX (needs its market facts; fetched for every live listing)
       if (L.isLive(l) && l.id_item) {
         const ms = market.cachedStats(l.id_item);
-        if (ms) { o.wtb = ms.data.buyers != null ? ms.data.buyers : ms.data.buyOrders; o.marketStats = ms.data; }
+        if (ms) { o.wtb = market.wtbFor(ms.data, l).buyers; o.marketStats = ms.data; }
         else needMarket.push(l.id_item);
       }
       const p = liveEntry(l); if (p && p.expires) o.expires = p.expires;
@@ -103,14 +157,16 @@
           h('div', { class: 't' }, tick, h('span', { class: 'grade g-' + r.grade, text: r.grade === 'none' ? '–' : r.grade,
             title: r.grade === 'none' ? 'No margin rating: ' + (r.price ? 'no cost data (crafted listings get it from their blueprint; set "Your cost per item" for others)' : 'no price') : M.label(r.grade) + ' margin, markup x' + r.markup.toFixed(1) }),
           r.attention ? h('span', { class: 'attn', text: ' !', title: r.attentionReason }) : null,
-          r.wtb > 0 ? h('span', { class: 'wtb', text: ' WTB ' + r.wtb, title: r.wtb + (r.wtb === 1 ? ' person has' : ' people have') + ' a WTB (buy) listing up for this item on UEX' }) : null,
+          r.wtb > 0 ? h('span', { class: 'wtb link', text: ' WTB ' + r.wtb, title: r.wtb + (r.wtb === 1 ? ' person has' : ' people have') + ' a WTB (buy) listing up for this item on UEX near your price or with no price (lowball offers are not counted). Click to see them.',
+            onclick: function (e) { e.stopPropagation(); market.wtbDialog({ idItem: l.id_item, name: l.label || l.title, listing: l }, drawList); } }) : null,
           r.heat === 'hot' || r.heat === 'cold' ? h('span', { class: 'heat', text: ' ' + (r.heat === 'hot' ? '🔥' : '❄'), title: (r.heat === 'hot' ? 'Hot seller: ' : 'Not moving: ') + r.heatReason }) : null,
           ' ', l.label || l.title || '(untitled)', market.globe(r.marketStats, l.label || l.title, crafted.data.deals ? UEX.sales.windowBands(UEX.sales.forListing(l, crafted.data.deals), L.effectiveTable(l), UEX.pricing.STD_BANDS) : null)),
           h('div', { class: 's' }, (l.price ? ui.fmt(l.price) + ' UEC' : 'no price') + status, live ? ' ' : null, live ? stockToggle(l) : null),
+          live && stockOpen === l.id && stockable(l) ? stockBox(l) : null,
           r.grade !== 'none' ? h('div', { class: 's', text: M.text(r, ui.fmt) + (r.costSource === 'own' ? ' · your cost' : '') +
             (r.salesPerWeek != null && lv.sort === 'sales' ? ' · ' + (Math.round(r.salesPerWeek * 10) / 10) + ' sales/wk' : '') }) : null));
       });
-      if (!mine.length) items.appendChild(h('div', { class: 'litem muted', text: live ? 'Nothing live yet. A listing moves here once it is posted to LIVE.' : S.listings.length ? 'Every listing is live: see Live posts.' : 'No listings yet. Use New or From preset.' }));
+      if (!mine.length) items.appendChild(h('div', { class: 'litem muted', text: live ? 'Nothing live yet. A listing moves here once it is posted to LIVE.' : S.listings.length ? 'Every listing is live: see Published listings.' : 'No listings yet. Use New, or switch to Wizard at the top.' }));
       else if (!shown.length) items.appendChild(h('div', { class: 'litem muted', text: 'No listing matches these filters.' }));
     }
 
@@ -162,22 +218,16 @@
     // production costs need the mineral prices; sales a week need your UEX deals (both loaded once per session)
     if (!crafted.data.prices && !crafted.data.deals && S.listings.some(function (l) { return (l.posted || []).length; })) crafted.load(false).then(function () { drawList(); });
 
-    const presetSel = h('select', {}, h('option', { value: '', text: 'From preset…' }), PR.items.map(function (i) { return h('option', { value: i.key, text: i.name }); }));
-    presetSel.addEventListener('change', function () {
-      if (!presetSel.value) return;
-      const l = L.newListing(); applyPreset(l, presetSel.value);
-      S.listings.unshift(l); S.selectedId = l.id; presetSel.value = ''; S.save(); drawList(); drawEditor();
-    });
 
     const search = h('input', { type: 'text', placeholder: 'Search listings…', oninput: function (e) { q = e.target.value.toLowerCase(); drawList(); } });
 
     function firstInTab() { const f = S.listings.find(inTab); return f ? f.id : null; }
     const tools = h('div', { class: 'tools' },
-      live ? null : h('button', { class: 'b primary sm', text: 'New', onclick: function () { const l = L.newListing(); S.listings.unshift(l); S.selectedId = l.id; S.save(); drawList(); drawEditor(); } }),
+      live ? null : h('button', { class: 'b primary sm', text: 'New', onclick: function () { const l = L.newListing({ pricing: L.newPricing() }); S.listings.unshift(l); S.selectedId = l.id; S.save(); drawList(); drawEditor(); } }),
       h('button', { class: 'b sm', text: 'Duplicate', title: live ? 'Copies this listing into Listings as an unposted draft' : '', onclick: function () {
         const l = curListing(); if (!l) return; const c = tables.clone(l); c.id = L.newListing().id; c.posted = []; c.label = (l.label || l.title) + ' (copy)';
         S.listings.unshift(c); S.selectedId = c.id; S.save();
-        if (live) { ui.toast('Copy added to Listings', 'ok'); return S.nav('listings'); }
+        if (live) { ui.toast('Copy added to Listings', 'ok'); return S.nav('manual'); }
         drawList(); drawEditor();
       } }),
       h('button', { class: 'b sm danger', text: 'Delete', onclick: async function () {
@@ -192,57 +242,45 @@
       h('button', { class: 'b sm', text: 'Reprice…', title: 'Change list prices and repost many at once', onclick: function () { repriceModal(function () { drawList(); drawEditor(); }); } }),
       live ? null : h('button', { class: 'b sm', text: 'Import', onclick: importCsv }),
       h('button', { class: 'b sm', text: 'Export', onclick: async function () { const r = await bridge.exportListings({ listings: S.listings.filter(inTab) }); if (r.ok && r.data) ui.toast('Saved ' + r.data, 'ok'); else if (!r.ok) ui.toast(r.error, 'err'); } }),
-      live ? null : presetSel, search);
+      search);
 
-    // Stock (Amr 2026-12-03): UEX's POST /marketplace_listings_stock changes a live listing's stock in place, without
-    // a repost or staff review: 99 when Amr has the materials, 0 (sold out) when not. Each live sell listing has its
-    // own toggle in the list (Amr: per listing, not one switch for all), and the strip at the top sets the stock of the
-    // listings ticked in the list (bulk edit). Failures are listed; l.in_stock follows on success.
-    const STOCK_IN = 99;
+    // Stock (Amr 2026-12-03; any number since Amr 2026-12-10): UEX's POST /marketplace_listings_stock changes a live
+    // listing's stock in place, without a repost or staff review. Each live sell listing has its own stock pill in the
+    // list, which opens a small box to type the number (or 99 / 0), and the strip at the top sets the stock of the
+    // listings ticked in the list (bulk edit). The helpers (setLiveStock, ...) are shared with the listing editor.
     const picked = new Set();
-    let lastShown = [], drawStock = function () {};
-    const stockable = function (l) { return L.isLive(l) && l.operation !== 'buy'; };
-    const liveIds = function (l) {
-      const now = Date.now();
-      return (l.posted || []).filter(function (p) { return p.production && p.id_listing && !(p.expires && now > p.expires); }).map(function (p) { return p.id_listing; });
-    };
-    const inStock = function (l) { return l.in_stock == null || Number(l.in_stock) > 0; };
-    /** Sets the stock of `list` on UEX one listing at a time. onProgress(done, total). Returns the failures. */
-    async function setStock(list, n, onProgress) {
-      const todo = list.filter(function (l) { return stockable(l) && liveIds(l).length; });
-      if (!todo.length) return null;
-      const what = todo.length === 1 ? '"' + (todo[0].label || todo[0].title) + '"' : todo.length + ' LIVE listings';
-      if (S.settings.confirmProduction && !(await ui.confirmBox('Set ' + what + ' to ' + (n ? 'in stock (' + n + ')' : 'out of stock (0)') + '?',
-        'UEX changes the stock in place. Nothing is reposted.' + (n ? '' : ' A stock of 0 shows the listing as sold out.'), 'Yes, set stock', !n))) return null;
-      const fails = [];
-      let done = 0;
-      for (const l of todo) {
-        let ok = true;
-        for (const id of liveIds(l)) {
-          const r = await bridge.setStock({ id: id, in_stock: n, production: true, title: l.label || l.title });
-          if (!r.ok) { ok = false; fails.push((l.label || l.title) + ': ' + r.error); }
-        }
-        if (ok) l.in_stock = n;
-        if (onProgress) onProgress(++done, todo.length);
-      }
-      S.save();
-      if (fails.length) { const close = ui.modal(h('div', {}, h('h1', { text: 'Some stock changes failed' }), h('ul', {}, fails.map(function (f) { return h('li', { text: f }); })),
-        h('div', { class: 'row' }, h('div', { class: 'spacer' }), h('button', { class: 'b', text: 'Close', onclick: function () { close(); } })))); }
-      else ui.toast(todo.length === 1 ? '"' + (todo[0].label || todo[0].title) + '" set to ' + (n ? 'in stock' : 'out of stock') + '.' : todo.length + ' listings set to ' + (n ? 'in stock' : 'out of stock') + '.', 'ok');
-      return fails;
-    }
-    /** The per-listing toggle in a list row. */
+    let lastShown = [], drawStock = function () {}, stockOpen = null, bulkStock = String(STOCK_IN);
+    const stockable = stockableLive, inStock = stockIn, setStock = setLiveStock;
+    /** The per-listing stock pill in a list row: opens the stock box under the row. */
     function stockToggle(l) {
       if (!stockable(l)) return null;
       const on = inStock(l);
-      const b = h('button', { class: 'b sm stockpill ' + (on ? 'in' : 'out'), text: on ? 'In stock' + (l.in_stock != null ? ' (' + l.in_stock + ')' : '') : 'Out of stock',
-        title: on ? 'Click to mark it out of stock (0) on UEX, in place' : 'Click to put it back in stock (' + STOCK_IN + ') on UEX, in place',
-        onclick: async function (e) {
-          e.stopPropagation(); b.disabled = true; b.textContent = 'Updating…';
-          await setStock([l], on ? 0 : STOCK_IN);
-          drawList(); drawStock();
-        } });
-      return b;
+      return h('button', { class: 'b sm stockpill ' + (on ? 'in' : 'out'), text: (on ? 'In stock' + (l.in_stock != null ? ' (' + l.in_stock + ')' : '') : 'Out of stock') + ' ▾',
+        title: 'Change the stock on UEX, in place (no repost)',
+        onclick: function (e) { e.stopPropagation(); stockOpen = stockOpen === l.id ? null : l.id; drawList(); } });
+    }
+    /** The stock box under a row: type a number, or 99 / out of stock. */
+    function stockBox(l) {
+      const stop = function (e) { e.stopPropagation(); };
+      const inp = h('input', { type: 'number', min: 0, step: 1, class: 'stocknum', value: l.in_stock != null ? l.in_stock : STOCK_IN, onclick: stop });
+      const msg = h('span', { class: 'small bad' });
+      const box = h('div', { class: 'stockbox', onclick: stop });
+      const go = async function (n) {
+        if (n == null) { msg.textContent = 'Enter a whole number, 0 or more.'; inp.focus(); return; }
+        box.querySelectorAll('button,input').forEach(function (b) { b.disabled = true; });
+        const fails = await setStock([l], n);
+        if (fails && !fails.length) stockOpen = null;
+        drawList(); drawStock();
+      };
+      inp.addEventListener('input', function () { msg.textContent = ''; });
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(stockNum(inp.value)); if (e.key === 'Escape') { stockOpen = null; drawList(); } });
+      box.append('Stock on UEX ', inp,
+        h('button', { class: 'b sm primary', text: 'Set on UEX', onclick: function () { go(stockNum(inp.value)); } }),
+        h('button', { class: 'b sm', text: String(STOCK_IN), title: 'Back in stock (' + STOCK_IN + ')', onclick: function () { go(STOCK_IN); } }),
+        h('button', { class: 'b sm', text: 'Out of stock (0)', onclick: function () { go(0); } }),
+        h('span', { class: 'small muted', text: 'In place, no repost' }), msg);
+      setTimeout(function () { inp.focus(); inp.select(); }, 0);
+      return box;
     }
     /** Bulk edit strip: acts on the listings ticked in the list. */
     function stockBar() {
@@ -266,8 +304,15 @@
           await setStock(sel, v, function (d, t) { prog.textContent = 'Updating ' + d + ' / ' + t + '…'; });
           drawList(); draw();
         }; };
+        const num = h('input', { type: 'number', min: 0, step: 1, class: 'stocknum', value: bulkStock, title: 'Stock to set on every ticked listing' });
+        num.addEventListener('input', function () { bulkStock = num.value; prog.textContent = ''; });
+        bar.appendChild(num);
         bar.appendChild(h('div', { class: 'seg' },
-          h('button', { class: 'b sm', text: 'In stock (' + STOCK_IN + ')', disabled: !n, onclick: go(STOCK_IN) }),
+          h('button', { class: 'b sm', text: 'Set on UEX', disabled: !n, onclick: function () {
+            const v = stockNum(num.value);
+            if (v == null) { prog.textContent = 'Enter a whole number, 0 or more.'; return; }
+            go(v)();
+          } }),
           h('button', { class: 'b sm', text: 'Out of stock (0)', disabled: !n, onclick: go(0) })));
         bar.appendChild(h('span', { class: 'small muted', text: 'In place on UEX: no repost, no new review.' }));
         bar.appendChild(prog);
@@ -294,7 +339,7 @@
         status.textContent = (n + 1) + '/' + todo.length + ': ' + name;
         const t = await market.bestTable(l, mc);
         if (stop) break;
-        l.table = t.table; l.tableKey = t.tableKey; if (t.presetKey) l.presetKey = l.presetKey || t.presetKey;
+        l.table = tables.fresh(t.table); l.tableKey = t.tableKey; if (t.presetKey) l.presetKey = l.presetKey || t.presetKey;
         const cells = t.counts ? [t.source, t.marketBands + ' of 6' + (t.thin ? ' (thin)' : ''), t.counts[0] + ' for this item + ' + t.counts[1] + ' category']
           : [t.source, 'hand-researched', '—'];
         S.save();
@@ -407,26 +452,14 @@
       draw();
     }
 
-    // Backfill: pull this account's active listings from UEX into Live posts, photos included.
+    // Backfill: pull this account's active listings from UEX into Published listings, photos included.
     async function syncFromUex() {
       ui.toast('Fetching your listings from UEX…');
-      const r = await bridge.fetchMyListings(); if (!r.ok) return ui.toast(r.error, 'err');
-      const res = L.mergeRemote(S.listings, r.data.rows);
-      let photoErrs = 0;
-      for (const l of res.created) {
-        l.assetFolder = L.assetFolderName(l, S.listings.concat(res.created).filter(function (x) { return x !== l && x.assetFolder; }).map(function (x) { return x.assetFolder; }));
-        const photos = L.remotePhotos(r.data.rows.find(function (x) { return Number(x.id) === l.posted[0].id_listing; }));
-        for (let i = 0; i < photos.length; i++) {
-          const d = await bridge.downloadImage({ url: photos[i], folder: l.assetFolder, name: 'uex-' + l.posted[0].id_listing + '-' + (i + 1) });
-          if (d.ok) l.images.push(d.data.path); else photoErrs++;
-        }
-        S.listings.push(l);
-      }
-      S.save();
+      let res; try { res = await syncMine(); } catch (e) { return ui.toast(e.message, 'err'); }
       if (res.created[0]) S.selectedId = res.created[0].id;
       drawList(); drawEditor();
-      ui.toast('UEX user ' + r.data.username + ': ' + r.data.rows.length + ' active listing(s). Imported ' + res.created.length + ', refreshed ' + res.updated + '.' +
-        (photoErrs ? ' ' + photoErrs + ' photo(s) could not be downloaded.' : '') + ' Hidden listings are not returned by UEX.', photoErrs ? 'err' : 'ok');
+      ui.toast('UEX user ' + res.username + ': ' + res.rows + ' active listing(s). Imported ' + res.created.length + ', refreshed ' + res.updated + '.' +
+        (res.photoErrs ? ' ' + res.photoErrs + ' photo(s) could not be downloaded.' : '') + ' Hidden listings are not returned by UEX.', res.photoErrs ? 'err' : 'ok');
     }
 
     async function importCsv() {
@@ -441,7 +474,7 @@
         if (imgs) l.images = String(imgs).split('|').map(function (s) { return s.trim(); }).filter(Boolean);
         ['id_category', 'id_item', 'price', 'priceStep', 'in_stock', 'durability', 'hours_expiration'].forEach(function (k) { if (o[k] !== undefined && o[k] !== '') l[k] = Number(String(o[k]).replace(/[, ]/g, '')); });
         if (l.presetKey && PR.items.find(function (i) { return i.key === l.presetKey; }) && !o.tableKey) applyPreset(l, l.presetKey, true);
-        if (l.tableKey && !l.table) { const t = findTable(l.tableKey); if (t) l.table = tables.clone(t); }
+        if (l.tableKey && !l.table) { const t = findTable(l.tableKey); if (t) l.table = tables.fresh(t); }
         S.listings.push(l); n++;
       });
       S.save(); drawList(); ui.toast('Imported ' + n + ' listings', 'ok');
@@ -467,11 +500,118 @@
     l.presetKey = key;
     if (!l.label) l.label = it.name;
     if (!l.title) l.title = it.name;
-    l.id_item = it.itemId; l.tableKey = it.table; l.table = tables.clone(PR.tables[it.table]);
+    l.id_item = it.itemId; l.tableKey = it.table; l.table = tables.fresh(PR.tables[it.table]);
     if (!keepIds || !l.price) l.price = it.base;
     const ci = S.catalog.items.find(function (x) { return x.id === it.itemId; });
     if (ci) l.id_category = ci.id_category;
     L.fillCompareItem(l, S.catalog, true);
+  }
+
+  /** The editor's "In stock" field. Not posted yet: a plain number that goes up with the post. Live: a box and
+   *  "Update on UEX", which changes the stock in place (no repost); l.in_stock only follows once UEX accepts it. */
+  function stockField(l, B, redraw) {
+    const hint = 'Whole number. 0 = out of stock (shows as sold out). Crafted items start at ' + STOCK_IN + '.';
+    if (!stockableLive(l) || !liveIds(l).length) return ui.field('In stock', B('in_stock', { type: 'number', min: 0, step: 1 }), '', hint);
+    const inp = h('input', { type: 'number', min: 0, step: 1, value: l.in_stock != null ? l.in_stock : '' });
+    const msg = h('div', { class: 'small muted', text: 'On UEX now: ' + (l.in_stock != null ? l.in_stock : 'unknown') + '. Update changes it in place, nothing is reposted.' });
+    const go = async function () {
+      const n = stockNum(inp.value);
+      if (n == null) { msg.textContent = 'Enter a whole number, 0 or more.'; msg.className = 'small bad'; return; }
+      btn.disabled = true;
+      await setLiveStock([l], n);
+      redraw();
+    };
+    const btn = h('button', { class: 'b sm', text: 'Update on UEX', onclick: function (e) { e.preventDefault(); go(); } });
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+    return h('div', { class: 'stockf' }, h('span', { class: 'fh' }, 'In stock (live)'), h('div', { class: 'stockrow' }, inp, btn), msg);
+  }
+
+  /**
+   * The Pricing section: the Pricing card (renderer/pricecard.js) with its Advanced fold (table template, cost per item,
+   * rounding, Start at 600-699, the table editor, crafted materials/weights/sales). Shared by the listing editor and the
+   * wizard's Quality & price step (Amr 2026-12-10: "the wizard pricing interface should be exactly the same as existing
+   * listing pricing interface"). o = { changed() (listing edited: save it), redraw() (redraw the whole editor or step),
+   * refreshDesc() (optional: the description preview), draft (true in the wizard: not posted yet) }. Returns the card.
+   */
+  function pricingSection(l, o) {
+    const changed = o.changed, redraw = o.redraw, refreshDesc = o.refreshDesc || function () {};
+    const B = function (key, opt) { opt = opt || {}; const f = opt.onchange; opt.onchange = function (v) { if (f) f(v); changed(); }; return ui.bind(l, key, opt); };
+    const tbl = L.effectiveTable(l);
+    const tableSel = h('select', {}, h('option', { value: '', text: '— no table —' }), libraryTables().map(function (t) { return h('option', { value: t.key, text: t.name, selected: t.key === l.tableKey }); }));
+    tableSel.addEventListener('change', function () {
+      l.tableKey = tableSel.value; l.table = tableSel.value ? tables.fresh(findTable(tableSel.value)) : null; if (l.valuation) l.valuation.baseTable = null; changed(); redraw();
+    });
+    const edHolder = h('div');
+    let pc = null; // the Pricing card (renderer/pricecard.js)
+    function refreshAll() { changed(); if (edHolder.firstChild && edHolder.firstChild.refresh) edHolder.firstChild.refresh(); if (pc && pc.refresh) pc.refresh(); refreshDesc(); }
+
+    // One Pricing card (Amr 2026-12-10): list price, pricing method and the band prices; the rest under Advanced.
+    // Crafted listings (a blueprint with quality effects) keep weighted pricing's materials, multiplier, sales and bonus
+    // weights there (renderer/crafted.js), and the table editor (bands, labels, multipliers) is there for every listing.
+    const isCrafted = UEX.valuation.isCrafted(l);
+    const advanced = [
+      h('div', { class: 'grid' },
+        ui.field('Pricing table template (copied into this listing)', tableSel),
+        ui.field('Your cost per item (UEC, optional)', B('unitCost', { type: 'number', min: 0, onchange: refreshAll }), '',
+          'Only for the margin rating and Fixed markup in this app; never posted. What one item cost you to buy or make. ' + (isCrafted ? 'Leave it empty to use the production cost from the blueprint materials.' : 'Without it this listing has no margin rating.')),
+        ui.field('Round computed prices to', (function () {
+          const s = h('select', {}, STEPS.map(function (o) { return h('option', { value: o.value, text: o.label, selected: o.value === (l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep) }); }));
+          s.addEventListener('change', function () { l.priceStep = Number(s.value); refreshAll(); }); return s;
+        })())),
+      tbl && tbl.thin ? h('div', { class: 'small muted', text: '⚠ Thin market data behind this table — review the multipliers.' }) : null,
+      startAt600(),
+      l.table ? h('h3', { text: 'Bands: ranges, labels, multipliers, negotiable' }) : null,
+      edHolder,
+      isCrafted ? crafted.section(l, { changed: refreshAll, redraw: redraw, editor: edHolder, advanced: true }) : null,
+    ];
+    pc = pricecard.render(l, { changed: refreshAll, redraw: redraw, tableSelect: tableSel, advanced: advanced, draft: !!o.draft });
+    // For items whose 5xx quality sells in in-game stores: the table starts at 600-699, which becomes the listed band.
+    // With a list price, every remaining band keeps its price (P.startAtPrice) and the list price becomes 600-699's.
+    function startAt600() {
+      const t = l.table, next = t && t.bands[t.refBand].min < 600 ? P.startAt(t, 600) : null;
+      if (!next) return null;
+      return h('div', { class: 'row' }, h('button', { class: 'b sm', text: 'Start at 600-699', onclick: function () {
+        const kept = l.price > 0 ? P.startAtPrice(t, 600, Number(l.price), l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep) : null;
+        if (kept) { l.table = kept.table; l.price = kept.base; } else l.table = next;
+        // weighted pricing refits to the new table and keeps the multiplier: the UEX price moves to 600-699's
+        if (l.valuation && l.valuation.baseTable) { l.valuation.baseTable = tables.clone(l.table); l.valuation.uexPrice = l.price / (l.valuation.multiplier || 1); }
+        changed(); redraw();
+        ui.toast('Now listed at 600-699' + (l.price > 0 ? ' for ' + ui.fmt(l.price) + ' UEC' : '') + '. Lower bands were removed.', 'ok');
+      } }), h('span', { class: 'small muted', text: 'For items whose 5xx quality sells in in-game stores: drops the bands below 600 and lists the price for 600-699.' }));
+    }
+    if (l.table) {
+      edHolder.appendChild(tables.tableEditor({
+        table: l.table, getBase: function () { return l.price; }, getStep: function () { return l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep; },
+        setBase: function (v) { l.price = v; if (l.valuation && l.valuation.baseTable) { l.valuation.uexPrice = v / (l.valuation.multiplier || 1); l.valuation.baseTable = tables.clone(l.table); } },
+        getItemId: function () { return l.id_item; }, compact: true,
+        onChange: function () {
+          // a hand edit of a crafted table stops the weighted curve from overwriting it
+          if (isCrafted && l.valuation && !l.valuation.manual) { l.valuation.manual = true; l.pricing = Object.assign({}, l.pricing, { method: 'manual' }); }
+          changed(); if (pc && pc.refresh) pc.refresh(); refreshDesc();
+        },
+      }));
+      // From the old Pricing tables tab (dropped in v1.9.27, Amr 2026-12-04): keep this table in the library for other
+      // listings, and the full price list as text.
+      const step = function () { return l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep; };
+      const custom = l.tableKey.indexOf('custom:') === 0 && S.customTables[l.tableKey.slice(7)];
+      edHolder.appendChild(h('div', { class: 'row' },
+        h('button', { class: 'b sm', text: 'Save as custom table…', title: 'Adds this table to the Multiplier table list above, for other listings.', onclick: async function () {
+          const name = await askName((custom ? l.tableKey.slice(7) : l.table.name || l.title || '').replace(/^★ /, '')); if (!name) return;
+          const t = tables.clone(l.table); t.name = name; S.customTables[name] = t;
+          const r = await bridge.saveTables({ tables: S.customTables }); if (!r.ok) return ui.toast(r.error, 'err');
+          l.tableKey = 'custom:' + name; changed(); ui.toast('Saved "' + name + '"', 'ok'); redraw();
+        } }),
+        custom ? h('button', { class: 'b sm danger', text: 'Delete custom table', title: 'Removes "' + l.tableKey.slice(7) + '" from the library. This listing keeps its copy.', onclick: async function () {
+          if (!(await ui.confirmBox('Delete custom table?', '"' + l.tableKey.slice(7) + '" is removed from the table list. Listings keep the copy they have.', 'Delete', true))) return;
+          delete S.customTables[l.tableKey.slice(7)]; await bridge.saveTables({ tables: S.customTables }); l.tableKey = ''; changed(); redraw();
+        } }) : null,
+        h('button', { class: 'b sm', text: 'Copy price list', disabled: !(l.price > 0), title: 'Every quality band with its price, as text', onclick: function () { ui.copy(P.buildPriceListText(l.table, Number(l.price), step())); } }),
+        h('button', { class: 'b sm', text: 'Save price list…', disabled: !(l.price > 0), onclick: function () { bridge.saveText({ name: 'price-list.txt', text: P.buildPriceListText(l.table, Number(l.price), step()) }); } })));
+    } else if (l.tableKey) {
+      edHolder.appendChild(h('button', { class: 'b sm', text: 'Load table', onclick: function () { const t = findTable(l.tableKey); if (t) { l.table = tables.fresh(t); changed(); redraw(); } } }));
+    }
+
+    return pc;
   }
 
   function editor(l, listChanged, redraw) {
@@ -509,13 +649,8 @@
       h('div', { class: 'small muted', text: (l.id_item ? 'Item: ' + (itemName(l.id_item) || '#' + l.id_item) : 'No item') + (l.id_category ? '  ·  Category: ' + (catName(l.id_category) || '#' + l.id_category) : '') }),
       h('div', { class: 'row' }, ui.field('Find item', itemSearch)), results));
 
-    // ---- pricing
+    // ---- pricing (the same section is the wizard's Quality & price step: pricingSection below)
     root.appendChild(h('h2', { text: 'Pricing' }));
-    const tableSel = h('select', {}, h('option', { value: '', text: '— no table —' }), libraryTables().map(function (t) { return h('option', { value: t.key, text: t.name, selected: t.key === l.tableKey }); }));
-    tableSel.addEventListener('change', function () {
-      l.tableKey = tableSel.value; l.table = tableSel.value ? tables.clone(findTable(tableSel.value)) : null; if (l.valuation) l.valuation.baseTable = null; changed(); redraw();
-    });
-    const edHolder = h('div');
     const descBox = h('textarea', { readonly: true, rows: 6 });
     const counter = h('span', { class: 'muted small' });
     function refreshDesc() {
@@ -523,57 +658,7 @@
       titlePrev.textContent = 'Title as posted: ' + L.buildTitle(l) + '  (' + L.buildTitle(l).length + '/140)';
     }
     const titlePrev = h('div', { class: 'small muted' });
-    function refreshAll() { changed(); if (edHolder.firstChild && edHolder.firstChild.refresh) edHolder.firstChild.refresh(); refreshDesc(); }
-
-    const priceIn = B('price', { type: 'number', min: 0, onchange: refreshAll });
-    // Crafted listings (a blueprint with quality effects) are priced by the weighted model (renderer/crafted.js): the
-    // list price comes from the UEX price x your multiplier there, and the table editor sits behind "Edit table by hand".
-    const isCrafted = UEX.valuation.isCrafted(l);
-    root.appendChild(h('div', { class: 'card' },
-      h('div', { class: 'grid' },
-        ui.field('Multiplier table (copied into this listing)', tableSel),
-        isCrafted ? null : ui.field('List price (UEC) — price at the listed band', priceIn),
-        ui.field('Your cost per item (UEC, optional)', B('unitCost', { type: 'number', min: 0 }), '',
-          'Only for the margin rating in this app; never posted. What one item cost you to buy or make. ' + (isCrafted ? 'Leave it empty to use the production cost from the blueprint materials.' : 'Without it this listing has no margin rating.')),
-        ui.field('Round computed prices to', (function () {
-          const s = h('select', {}, STEPS.map(function (o) { return h('option', { value: o.value, text: o.label, selected: o.value === (l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep) }); }));
-          s.addEventListener('change', function () { l.priceStep = Number(s.value); refreshAll(); }); return s;
-        })())),
-      tbl ? h('div', { class: 'small muted', text: tbl.thin ? '⚠ Thin market data behind this table — review the multipliers.' : '' }) : '',
-      isCrafted ? null : startAt600(),
-      isCrafted ? null : recalcRow(),
-      isCrafted ? null : edHolder));
-    if (isCrafted) root.appendChild(crafted.section(l, { changed: refreshAll, redraw: redraw, editor: edHolder, startAt600: startAt600() }));
-    // Fresh UEX lookups for the listed band's price, the same options the wizard offers, beside the current price.
-    function recalcRow() {
-      if (!l.id_item && !l.presetKey) return null;
-      return h('div', { class: 'row' }, h('button', { class: 'b sm', text: 'Recalculate price…', title: 'Looks up the latest UEX listings and price averages for this item and suggests a list price', onclick: function () {
-        market.recalcDialog(l, function (price) { l.price = price; changed(); redraw(); ui.toast('List price set to ' + ui.fmt(price) + ' UEC. Use Replace on UEX to post it.', 'ok'); });
-      } }), h('span', { class: 'small muted', text: 'Suggests a list price from the latest UEX data. Nothing is posted until you replace the listing.' }));
-    }
-    // For items whose 5xx quality sells in in-game stores: the table starts at 600-699, which becomes the listed band.
-    // With a list price, every remaining band keeps its price (P.startAtPrice) and the list price becomes 600-699's.
-    function startAt600() {
-      const t = l.table, next = t && t.bands[t.refBand].min < 600 ? P.startAt(t, 600) : null;
-      if (!next) return null;
-      return h('div', { class: 'row' }, h('button', { class: 'b sm', text: 'Start at 600-699', onclick: function () {
-        const kept = l.price > 0 ? P.startAtPrice(t, 600, Number(l.price), l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep) : null;
-        if (kept) { l.table = kept.table; l.price = kept.base; } else l.table = next;
-        // weighted pricing refits to the new table and keeps the multiplier: the UEX price moves to 600-699's
-        if (l.valuation && l.valuation.baseTable) { l.valuation.baseTable = tables.clone(l.table); l.valuation.uexPrice = l.price / (l.valuation.multiplier || 1); }
-        changed(); redraw();
-        ui.toast('Now listed at 600-699' + (l.price > 0 ? ' for ' + ui.fmt(l.price) + ' UEC' : '') + '. Lower bands were removed.', 'ok');
-      } }), h('span', { class: 'small muted', text: 'For items whose 5xx quality sells in in-game stores: drops the bands below 600 and lists the price for 600-699.' }));
-    }
-    if (l.table) {
-      edHolder.appendChild(tables.tableEditor({
-        table: l.table, getBase: function () { return l.price; }, getStep: function () { return l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep; },
-        setBase: function (v) { l.price = v; priceIn.value = v; if (l.valuation && l.valuation.baseTable) { l.valuation.uexPrice = v / (l.valuation.multiplier || 1); l.valuation.baseTable = tables.clone(l.table); } },
-        getItemId: function () { return l.id_item; }, onChange: function () { changed(); refreshDesc(); },
-      }));
-    } else if (l.tableKey) {
-      edHolder.appendChild(h('button', { class: 'b sm', text: 'Load table', onclick: function () { const t = findTable(l.tableKey); if (t) { l.table = tables.clone(t); changed(); redraw(); } } }));
-    }
+    root.appendChild(pricingSection(l, { changed: changed, redraw: redraw, refreshDesc: function () { refreshDesc(); } }));
 
     // ---- text
     root.appendChild(h('h2', { text: 'Title & description' }));
@@ -614,7 +699,7 @@
         ui.field('Language', B('language', { options: PR.enums.language })),
         ui.field('Source', B('source', { options: PR.enums.source })),
         ui.field('Availability', B('availability', { options: PR.enums.availability })),
-        ui.field('In stock', B('in_stock', { type: 'number', min: 0 })),
+        stockField(l, B, function () { listChanged(); redraw(); }),
         ui.field('Durability % (0-100, optional)', B('durability', { type: 'number', min: 0, max: 100 })),
         ui.field('Expires after (hours)', B('hours_expiration', { options: PR.enums.hours_expiration })),
         ui.field('Location (optional)', B('location')),
@@ -770,8 +855,8 @@
     function settle() {
       const want = L.isLive(l) ? 'live' : 'listings';
       if ((S.view === 'listings' || S.view === 'live') && S.view !== want) {
-        S.selectedId = l.id; S.nav(want);
-        ui.toast(want === 'live' ? 'Posted live: moved to Live posts' : 'No live post left: moved back to Listings', 'ok');
+        S.selectedId = l.id; S.nav(want === 'live' ? 'live' : 'manual');
+        ui.toast(want === 'live' ? 'Posted live: moved to Published listings' : 'No live post left: moved back to Listings', 'ok');
       } else redraw();
     }
 
@@ -949,53 +1034,6 @@
   }
 
   // =============================================================== PRICING TABLES
-  function tablesView(main) {
-    const T = S.tview || (S.tview = { key: 'crossbow', table: tables.clone(PR.tables.crossbow), base: 850000, step: UEX.listing.DEFAULT_PRICE_STEP, itemId: null, q: 650 });
-    const pane = h('div', { class: 'pane' });
-    function draw() {
-      pane.textContent = '';
-      const sel = h('select', {}, libraryTables().map(function (t) { return h('option', { value: t.key, text: t.name, selected: t.key === T.key }); }));
-      sel.addEventListener('change', function () { T.key = sel.value; T.table = tables.clone(findTable(T.key)); const it = PR.items.find(function (i) { return i.table === T.key; }); if (it) { T.base = it.base; T.itemId = it.itemId; } draw(); });
-      const out = h('textarea', { readonly: true, rows: 6 });
-      const calc = h('div', { class: 'msg ok' });
-      function refresh() {
-        out.value = P.buildDescription(T.table, { itemNoun: T.table.itemNoun, footer: UEX.listing.DEFAULT_FOOTER, price: Number(T.base) || 0, step: T.step });
-        const i = P.bandForQuality(T.table, T.q); const rows = P.computeRows(T.table, T.base, T.step);
-        calc.textContent = i < 0 ? 'Quality ' + T.q + ' is outside this table.' : 'Quality ' + T.q + ' → band ' + rows[i].label + ' → ' + (rows[i].negotiable ? 'negotiable' : ui.fmt(rows[i].price) + ' UEC (×' + P.fmtMult(rows[i].mult) + ')');
-      }
-      const baseIn = ui.bind(T, 'base', { type: 'number', onchange: function () { te.refresh(); refresh(); } });
-      pane.appendChild(h('h1', { text: 'Pricing tables' }));
-      pane.appendChild(h('div', { class: 'card' },
-        h('div', { class: 'grid' },
-          ui.field('Table', sel),
-          ui.field('List price at the listed band (UEC)', baseIn),
-          ui.field('Round to', (function () { const s = h('select', {}, STEPS.map(function (o) { return h('option', { value: o.value, text: o.label, selected: o.value === T.step }); })); s.addEventListener('change', function () { T.step = Number(s.value); te.refresh(); refresh(); }); return s; })()),
-          ui.field('Item id (for UEX market fit)', ui.bind(T, 'itemId', { type: 'number' })))));
-      const te = tables.tableEditor({ table: T.table, getBase: function () { return T.base; }, getStep: function () { return T.step; }, getItemId: function () { return T.itemId; }, onChange: refresh,
-        setBase: function (v) { T.base = v; baseIn.value = v; } });
-      pane.appendChild(te);
-      pane.appendChild(h('h2', { text: 'Quality calculator' }));
-      pane.appendChild(h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', { text: 'Quality' }), ui.bind(T, 'q', { type: 'number', min: 0, max: 1000, onchange: refresh })), calc));
-      pane.appendChild(h('h2', { text: 'Description text' }));
-      pane.appendChild(h('div', { class: 'card' }, out, h('div', { class: 'row' },
-        h('button', { class: 'b sm', text: 'Copy', onclick: function () { ui.copy(out.value); } }),
-        h('button', { class: 'b sm', text: 'Copy full price list', onclick: function () { ui.copy(P.buildPriceListText(T.table, T.base, T.step)); } }),
-        h('button', { class: 'b sm', text: 'Save price list…', onclick: function () { bridge.saveText({ name: 'price-list.txt', text: P.buildPriceListText(T.table, T.base, T.step) }); } }))));
-      pane.appendChild(h('h2', { text: 'Library' }));
-      pane.appendChild(h('div', { class: 'row' },
-        h('button', { class: 'b sm primary', text: 'Save as custom table…', onclick: async function () {
-          const name = await askName(T.table.name.replace(/^★ /, '')); if (!name) return;
-          const t = tables.clone(T.table); t.name = name; S.customTables[name] = t; await bridge.saveTables({ tables: S.customTables }); T.key = 'custom:' + name; ui.toast('Saved "' + name + '"', 'ok'); draw();
-        } }),
-        T.key.indexOf('custom:') === 0 ? h('button', { class: 'b sm', text: 'Update this custom table', onclick: async function () { const n = T.key.slice(7); S.customTables[n] = tables.clone(T.table); await bridge.saveTables({ tables: S.customTables }); ui.toast('Updated', 'ok'); } }) : '',
-        T.key.indexOf('custom:') === 0 ? h('button', { class: 'b sm danger', text: 'Delete custom table', onclick: async function () { delete S.customTables[T.key.slice(7)]; await bridge.saveTables({ tables: S.customTables }); T.key = 'crossbow'; T.table = tables.clone(PR.tables.crossbow); draw(); } }) : '',
-        h('button', { class: 'b sm', text: 'Reset to library version', onclick: function () { T.table = tables.clone(findTable(T.key)); draw(); } })));
-      refresh();
-    }
-    draw();
-    main.appendChild(pane);
-  }
-
   function askName(def) {
     return new Promise(function (resolve) {
       const inp = h('input', { type: 'text', value: def });
@@ -1115,12 +1153,12 @@
         h('span', { class: 'small muted', text: 'Your default bonus weights: ' + (weights.length ? weights.map(function (k) { return k + ' ' + s.statWeights[k]; }).join(', ') : 'built-in (Integrity, health, mass and signature 0.25; temperature and resistance 0.5; others 1)') }),
         weights.length ? h('button', { class: 'b sm', text: 'Reset to built-in', onclick: async function () { s.statWeights = {}; await saveS(); S.nav('settings'); } }) : null)));
 
-    // Margin rating (core/margin.js): markup thresholds for the A-F grades on Listings / Live posts. Local only.
+    // Margin rating (core/margin.js): markup thresholds for the A-F grades on Listings / Published listings. Local only.
     pane.appendChild(h('h2', { text: 'Margin rating' }));
     const mr = s.marginRatings = UEX.margin.thresholds(s.marginRatings);
     const saveMr = function () { s.marginRatings = mr; saveS(); };
     pane.appendChild(h('div', { class: 'card' },
-      h('div', { class: 'small muted', text: 'Each listing gets a grade from its markup (list price ÷ cost per item) in the Listings and Live posts lists, where you can sort and filter by it. The cost is your own "cost per item" when you set one, else the production cost of the materials of a crafted listing at the listed band. The rating stays in this app: it is never posted to UEX.' }),
+      h('div', { class: 'small muted', text: 'Each listing gets a grade from its markup (list price ÷ cost per item) in the Listings and Published listings lists, where you can sort and filter by it. The cost is your own "cost per item" when you set one, else the production cost of the materials of a crafted listing at the listed band. The rating stays in this app: it is never posted to UEX.' }),
       h('div', { class: 'grid' }, ['A', 'B', 'C', 'D'].map(function (g) {
         return ui.field(g + ' ' + UEX.margin.label(g) + ': markup at least ×', ui.bind(mr, g, { type: 'number', min: 1, step: 0.1, onchange: saveMr }));
       })),
@@ -1141,5 +1179,5 @@
     main.appendChild(pane);
   }
 
-  window.views = { listings: function (m) { listingsView(m, 'listings'); }, live: function (m) { listingsView(m, 'live'); }, tables: tablesView, log: logView, settings: settingsView, findTable };
+  window.views = { listings: function (m) { listingsView(m, 'listings'); }, live: function (m) { listingsView(m, 'live'); }, log: logView, settings: settingsView, findTable, syncMine, pricingSection };
 })();

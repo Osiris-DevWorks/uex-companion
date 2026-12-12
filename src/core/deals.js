@@ -71,12 +71,22 @@
     return (msgs || []).filter(function (m) { return !m.mine && !m.event && m.text && !m.readAt; }).length;
   }
 
-  /** Inbox order: deals waiting on you first, then new ones, then the rest; newest activity first within each. */
-  function inbox(deals, msgsById) {
-    const rank = { you: 0, new: 1, them: 2 };
+  /** Time (ms) of the other side's last real message, or 0. */
+  function lastTheirsAt(msgs) {
+    for (let i = (msgs || []).length - 1; i >= 0; i--) { const m = msgs[i]; if (!m.mine && !m.event && m.text) return m.at; }
+    return 0;
+  }
+
+  /** Inbox order: deals waiting on you first, then new ones, then the rest; newest activity first within each.
+   *  readMarks ({ id: time of their last message when you marked the deal read }, Amr 2026-12-09): a deal that is your
+   *  turn but marked read is 'read' (no "Your turn", not counted, no unread) until the other side writes again. */
+  function inbox(deals, msgsById, readMarks) {
+    const rank = { you: 0, new: 1, them: 2, read: 2 };
     return deals.map(function (d) {
       const m = msgsById ? msgsById[d.id] : null;
-      return Object.assign({}, d, { turn: turn(m), unread: unread(m), last: m && m.length ? m[m.length - 1] : null });
+      let t = turn(m), u = unread(m);
+      if (t === 'you' && readMarks && readMarks[d.id] && lastTheirsAt(m) <= readMarks[d.id]) { t = 'read'; u = 0; }
+      return Object.assign({}, d, { turn: t, unread: u, last: m && m.length ? m[m.length - 1] : null });
     }).sort(function (a, b) {
       const ra = rank[a.turn] != null ? rank[a.turn] : 3, rb = rank[b.turn] != null ? rank[b.turn] : 3;
       return ra - rb || b.modified - a.modified;
@@ -158,5 +168,97 @@
     return String(text || '').replace(/\{(\w+)\}/g, function (m, k) { return Object.prototype.hasOwnProperty.call(vals, k) ? vals[k] : m; });
   }
 
-  return { DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, messages, turn, unread, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
+  /** Close List (Amr 2026-12-04): deals where your last real message has had no reply for more than `days` days
+   *  (default 3), longest silence first: [{ deal, since }]. Deals without messages loaded are skipped. */
+  function closeList(deals, msgsById, days, now) {
+    const t = now || Date.now(), lim = (days == null ? 3 : Number(days)) * DAY, out = [];
+    (deals || []).forEach(function (d) {
+      const msgs = msgsById && msgsById[d.id];
+      if (!msgs || d.state !== 'open' || turn(msgs) !== 'them') return;
+      const mine = lastReal(msgs, true);
+      if (mine && t - mine.at > lim) out.push({ deal: d, since: mine.at });
+    });
+    return out.sort(function (a, b) { return a.since - b.since; });
+  }
+
+  /** The UEX catalog item for a blueprint material (Source materials): exact name first, then a name that starts
+   *  with it ("Taranite" -> "Taranite (Ore)" stays second to an exact hit), preferring the commodity categories
+   *  (36 Commodities, 87 Harvestables). null when nothing fits. */
+  const MATERIAL_CATS = [36, 87];
+  function materialItem(name, catalog) {
+    const n = String(name || '').toLowerCase().trim(); if (!n) return null;
+    const items = catalog || [], pref = function (i) { return MATERIAL_CATS.indexOf(Number(i.id_category)) >= 0 ? 0 : 1; };
+    const pick = function (f) { return items.filter(f).sort(function (a, b) { return pref(a) - pref(b) || a.name.length - b.name.length; })[0] || null; };
+    return pick(function (i) { return String(i.name).toLowerCase() === n; })
+      || pick(function (i) { return pref(i) === 0 && String(i.name).toLowerCase().indexOf(n) === 0; });
+  }
+  /** Material listings for one need, best first: those at or above the quality needed (quality unknown counts as
+   *  not shown to meet it), then cheapest. rows from market:materialListings; adds `meets` and `url`. */
+  function materialOffers(rows, minQ) {
+    const q = Number(minQ) || 0;
+    return (rows || []).filter(function (r) { return r.price > 0 && r.inStock !== 0; }).map(function (r) {
+      return Object.assign({}, r, { meets: q <= 0 || (r.quality > 0 && r.quality >= q), url: r.slug ? LISTING_URL + encodeURIComponent(r.slug) + '/' : '' });
+    }).sort(function (a, b) { return (b.meets - a.meets) || a.price - b.price; });
+  }
+
+  // ---- Requisition list (Amr 2026-12-11): every material needed to craft the orders of all open deals that have one
+  // (an order = at least one line in the deal's Order card). Rows come from crafting.orderMaterials; these helpers add
+  // the cost estimate and turn the rows into the shown and exported table, limited to the columns the user ticked.
+  const REQ_COLUMNS = [
+    { key: 'material', label: 'Material', fixed: true },
+    { key: 'quality', label: 'Quality' },
+    { key: 'amount', label: 'Amount' },
+    { key: 'cost', label: 'Est. cost' },
+    { key: 'for', label: 'For' },
+    { key: 'source', label: 'Source button', screenOnly: true },
+  ];
+  /** Ticked columns: saved keys (unknown ones dropped), Material always first; null/empty saved = all columns. */
+  function reqColumns(saved) {
+    const want = Array.isArray(saved) && saved.length ? saved : REQ_COLUMNS.map(function (c) { return c.key; });
+    return REQ_COLUMNS.filter(function (c) { return c.fixed || want.indexOf(c.key) >= 0; }).map(function (c) { return c.key; });
+  }
+  /** Adds `cost` to each requisition row: amount x price per SCU / chance the mineral rolls at or above the quality
+   *  needed, the Production cost formula (V = core/valuation, prices = { uex, own }). null when no price is known
+   *  (count-based ingredients need your own price). Returns { rows, total, complete }. */
+  function reqCosts(rows, prices, V) {
+    let total = 0, complete = true;
+    const out = (rows || []).map(function (r) {
+      const p = V.materialPrice(r.material, prices, r.unit), odds = Math.max(V.pAtLeast(r.material, r.q), 1e-6);
+      const cost = r.quantity > 0 && p.price != null ? Math.round(r.quantity * p.price / odds) : null;
+      if (cost == null) complete = false; else total += cost;
+      return Object.assign({}, r, { cost: cost, priceSource: p.source });
+    });
+    return { rows: out, total: total, complete: complete };
+  }
+  const reqQ = function (q) { return q > 0 ? 'Q' + q + '+' : 'any'; };
+  /** The requisition as a grid for Copy / Save CSV: a header row, one row per material and a total row when the cost
+   *  column is on. Amount is split into the number and its unit (SCU or units) so a spreadsheet can add it up.
+   *  The Source button column is screen-only. */
+  function reqExport(rows, cols, total) {
+    const on = function (k) { return cols.indexOf(k) >= 0; };
+    const head = ['Material'];
+    if (on('quality')) head.push('Quality');
+    if (on('amount')) head.push('Amount', 'Unit');
+    if (on('cost')) head.push('Est. cost (aUEC)');
+    if (on('for')) head.push('For');
+    const out = [head];
+    (rows || []).forEach(function (r) {
+      const row = [r.material];
+      if (on('quality')) row.push(reqQ(r.q));
+      if (on('amount')) row.push(r.quantity, r.unit === 'unit' ? 'units' : 'SCU');
+      if (on('cost')) row.push(r.cost == null ? '' : r.cost);
+      if (on('for')) row.push((r.items || []).join(', '));
+      out.push(row);
+    });
+    if (on('cost') && rows && rows.length) {
+      const t = ['Total']; while (t.length < head.length) t.push('');
+      t[head.indexOf('Est. cost (aUEC)')] = total || 0;
+      out.push(t);
+    }
+    return out;
+  }
+  /** Tab-separated text of reqExport, for Copy (pastes into a spreadsheet as columns). */
+  function reqText(grid) { return grid.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n'); }
+
+  return { REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
 });

@@ -237,6 +237,11 @@ test('compose: grid auto-columns, centred short last row, featured splits varian
   assert.ok(f.cells[0].img.h > f.cells[1].img.h * 2);
 });
 
+test('the pricing image is off by default for new compositions and can be turned on', () => {
+  assert.equal(compose.newPricing().enabled, false);
+  assert.equal(compose.newPricing({ enabled: true }).enabled, true);
+});
+
 test('compose.fit contains and centres, honouring scale', () => {
   assert.deepEqual(compose.fit(200, 100, { x: 0, y: 0, w: 100, h: 100 }, 1), { x: 0, y: 25, w: 100, h: 50 });
   assert.deepEqual(compose.fit(200, 100, { x: 0, y: 0, w: 100, h: 100 }, 0.5), { x: 25, y: 37.5, w: 50, h: 25 });
@@ -297,7 +302,7 @@ test('backfill: a UEX listing becomes a live local listing with the same default
   assert.equal(l.title, 'NDB-30'); assert.equal(l.label, 'NDB-30');
   assert.equal(l.titleQuality, true); assert.equal(l.autoDescription, true);
   assert.equal(listing.buildTitle(l), row.title);
-  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Price by quality band \(listed price is for quality 500-599\):\n\n0-499: 250,000 aUEC\n500-599: 350,000 aUEC\n/);
+  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Price by quality band \(listed price is for quality 500-599\):\n\n500-599: 350,000 aUEC\n600-699: /); // 0-499 is off by default (Amr 2026-12-10)
   assert.equal(l.descriptionManual, 'Old text', 'posted text kept for listings without a table');
   assert.ok(listing.buildDescription(l).endsWith('\n\n' + listing.STORE_FOOTER), 'plus the store footer');
   assert.deepEqual(listing.remotePhotos(row), ['https://uexcorp.space/img/a.jpg']);
@@ -314,6 +319,21 @@ test('backfill merge: known UEX ids refresh in place, unknown ones are created',
   assert.equal(mine.posted[0].expires, (now + 100) * 1000);
   assert.match(mine.posted[0].url, /\/s-AAA\/$/);
   assert.equal(res.created[0].posted[0].id_listing, 6);
+});
+
+test('backfill merge: a price changed on UEX replaces the local one (huge prices included)', () => {
+  const mine = listing.newListing({ label: 'mine', price: 850000 });
+  mine.posted = [{ id_listing: 5, production: true, price: 850000 }, { id_listing: 2, production: true, price: 700000 }];
+  mine.valuation = { uexPrice: 850000, multiplier: 1 };
+  const res = listing.mergeRemote([mine], [{ id: 5, title: 't', description: 'd', price: '99999999999' }]);
+  assert.equal(mine.price, 99999999999); assert.equal(mine.posted[0].price, 99999999999);
+  assert.equal(mine.valuation.uexPrice, 99999999999); assert.deepEqual(res.repriced, [mine]);
+  // an older post of the same listing refreshes its own entry only
+  const r2 = listing.mergeRemote([mine], [{ id: 2, price: 1 }]);
+  assert.equal(mine.posted[1].price, 1); assert.equal(mine.price, 99999999999); assert.equal(r2.repriced.length, 0);
+  // no price in the row: nothing changes
+  listing.mergeRemote([mine], [{ id: 5 }]);
+  assert.equal(mine.price, 99999999999);
 });
 
 test('ids from the create call (strings) match ids from listing search (numbers); duplicates are merged', () => {
@@ -867,6 +887,22 @@ test('craftable listings default to crafted + on demand: on attach and once on l
   assert.equal(l.availability, 'immediate', 'a later choice is kept');
 });
 
+test('craftable listings default to quantity 99; out of stock (0) and live listings are left alone (Amr, 2026-12-09)', () => {
+  const a = listing.newListing({ craft: { name: 'X', effects: [] } });
+  assert.equal(listing.craftDefaults(a).in_stock, 99, 'attach: 1 -> 99');
+  const z = listing.newListing({ in_stock: 0 }); z.craft = { name: 'X', effects: [] };
+  assert.equal(listing.craftDefaults(z).in_stock, 0, 'out of stock is kept');
+  const plain = listing.newListing();
+  assert.equal(listing.craftDefaults(plain).in_stock, 1, 'no blueprint: untouched');
+  // saved before v1.9.33: craftDefaults already ran, the quantity migration runs once
+  const old = listing.newListing({ craft: { name: 'X', effects: [] }, craftDefaultsSet: 1, in_stock: 5 });
+  listing.normalize(old); assert.equal(old.in_stock, 99);
+  old.in_stock = 3; listing.normalize(old); assert.equal(old.in_stock, 3, 'a later choice is kept');
+  const live = listing.newListing({ craft: { name: 'X', effects: [] }, craftDefaultsSet: 1, in_stock: 1,
+    posted: [{ id_listing: 1, production: true, expires: Date.now() + 86400000 }] });
+  listing.normalize(live); assert.equal(live.in_stock, 1, 'live: stock is on UEX, changed only through Stock');
+});
+
 test('band prices: description and pricing image show each band\'s price, not its multiplier (Amr, 2026-11-30)', () => {
   const compose = require('../src/core/compose');
   const tbl = { name: 't', itemNoun: 'cooler', refBand: 1, bands: [{ min: 500, max: 599, mult: 0.8 }, { min: 600, max: 699, mult: 1 }, { min: 700, max: 799, mult: 1.55 }, { min: 950, max: 1000, mult: 3, negotiable: true }] };
@@ -976,4 +1012,91 @@ test('normalize: armor listings saved with unit "unit" switch to "set" once, the
   l.unit = 'unit'; listing.normalize(l);
   assert.equal(l.unit, 'unit', 'not forced again');
   assert.equal(listing.normalize({ id_category: 18, unit: 'unit', images: [] }).unit, 'unit');
+});
+
+test('WTB link: UEX marketplace filtered to buy listings for the item', () => {
+  assert.equal(listing.wtbUrl(47), 'https://uexcorp.space/marketplace/home/?type=item&operation=buy&id_item=47');
+  assert.equal(listing.wtbUrl('47'), listing.wtbUrl(47));
+});
+
+test('fit curve to median / average / midpoint (Amr 2026-12-09)', () => {
+  assert.equal(pricing.center([1, 2, 9], 'median'), 2);
+  assert.equal(pricing.center([1, 2, 9], 'mean'), 4);
+  assert.equal(pricing.center([1, 2, 9], 'mid'), 3);
+  assert.equal(pricing.center([], 'mean'), null);
+  const bands = [{ min: 500, max: 599 }, { min: 600, max: 699 }];
+  // one reference price per item, so only the band's centre differs: ratios 1.5, 2, 4
+  const obs = [
+    { item: 'a', quality: 550, price: 100 }, { item: 'a', quality: 650, price: 150 },
+    { item: 'b', quality: 550, price: 100 }, { item: 'b', quality: 650, price: 200 },
+    { item: 'c', quality: 550, price: 100 }, { item: 'c', quality: 650, price: 400 },
+  ];
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' vs ' + b);
+  near(pricing.fitMultipliers(obs, bands, 0)[1].mult, 2);
+  near(pricing.fitMultipliers(obs, bands, 0, null, 'median')[1].mult, 2);
+  near(pricing.fitMultipliers(obs, bands, 0, null, 'mean')[1].mult, 2.5);
+  near(pricing.fitMultipliers(obs, bands, 0, null, 'mid')[1].mult, 2.25);
+  // the item's reference price follows the same choice
+  const ref = [{ item: 'a', quality: 510, price: 100 }, { item: 'a', quality: 520, price: 100 }, { item: 'a', quality: 530, price: 400 }, { item: 'a', quality: 650, price: 400 }];
+  near(pricing.fitMultipliers(ref, bands, 0, null, 'median')[1].mult, 4);
+  near(pricing.fitMultipliers(ref, bands, 0, null, 'mean')[1].mult, 2);
+  const prior = pricing.STD_BANDS.map((b, i) => Math.pow(1.5, i - pricing.STD_REF));
+  const many = [];
+  ['x', 'y', 'z', 'w'].forEach((k, j) => { many.push({ item: k, quality: 550, price: 100 }, { item: k, quality: 850, price: [300, 300, 300, 1500][j] }); });
+  const med = pricing.marketTable(many, [], { prior }).table.bands[4].mult;
+  const avg = pricing.marketTable(many, [], { prior, stat: 'mean' }).table.bands[4].mult;
+  assert.ok(avg > med, avg + ' > ' + med);
+  assert.deepEqual(pricing.FIT_STATS.map((s) => s.value), ['median', 'mean', 'mid']);
+});
+
+test('a band price typed by hand is kept to the unit and survives relisting', () => {
+  const t = { refBand: 0, bands: [{ min: 500, max: 599, mult: 1 }, { min: 600, max: 699, mult: 1234567 / 1000000, exact: true }, { min: 700, max: 799, mult: 2 }] };
+  assert.deepEqual(pricing.bandPrices(t, 1000000, 50000), [1000000, 1234567, 2000000]);
+  const nb = pricing.relist(t, 2, 1000000, 50000);
+  assert.equal(nb, 2000000);
+  assert.deepEqual(pricing.bandPrices(t, nb, 50000), [1000000, 1234567, 2000000]);
+});
+
+test('pricing methods: Fibonacci, fixed markup over cost, band prices typed in (Amr 2026-12-10)', () => {
+  const t = () => ({ refBand: 1, bands: [{ min: 0, max: 499, mult: 0.5 }, { min: 500, max: 599, mult: 1 }, { min: 600, max: 699, mult: 1.5 },
+    { min: 700, max: 799, mult: 2 }, { min: 800, max: 899, mult: 3, negotiable: true }, { min: 900, max: 1000, mult: 4 }] });
+  assert.deepEqual(pricing.fibonacciMultipliers(t(), 2), [0.5, 1, 1.5, 2.5, 3, 4]);
+  assert.deepEqual(pricing.fibonacciMultipliers(t(), 1), [0.5, 1, 2, 3, 3, 5]);
+  assert.deepEqual(pricing.fibonacciMultipliers(t(), 5), [0.5, 1, 1.6, 2.6, 3, 4.2]);
+  assert.deepEqual(pricing.markupPrices(t(), [10000, 20000, 30000, 45000, 50000, null], 3, 10000), [30000, 60000, 90000, 140000, null, null]);
+  const tb = t();
+  const nb = pricing.setBandPrices(tb, [null, 1000000, 1234567, 2000000, null, null], 0, 50000);
+  assert.equal(nb, 1000000);
+  assert.deepEqual(pricing.bandPrices(tb, nb, 50000), [500000, 1000000, 1234567, 2000000, null, 4000000]);
+  assert.equal(tb.bands[2].exact, true);
+  assert.equal(tb.bands[3].exact, undefined);
+  // a new list price from the listed band; bands without a price keep their multiplier
+  const t2 = t();
+  assert.equal(pricing.setBandPrices(t2, [null, 2000000, null, null, null, null], 1000000, 50000), 2000000);
+  assert.deepEqual(pricing.bandPrices(t2, 2000000, 50000), [1000000, 2000000, 3000000, 4000000, null, 8000000]);
+});
+
+test('new tables start at 500-599: bands under 500 are off by default (Amr 2026-12-10)', () => {
+  const t = { refBand: 2, bands: [{ min: 0, max: 399, mult: 0.2 }, { min: 400, max: 499, mult: 0.5 }, { min: 500, max: 599, mult: 1 }, { min: 600, max: 699, mult: 1.5 }] };
+  const d = pricing.dropLow(t);
+  assert.deepEqual(d.bands.map((b) => b.min), [500, 600]);
+  assert.equal(d.refBand, 0);
+  assert.equal(t.bands.length, 4, 'the source table is not changed');
+  // a table listed below 500 is kept whole
+  assert.equal(pricing.dropLow({ refBand: 1, bands: t.bands }).bands.length, 4);
+});
+
+test('new listings start on Match market prices; existing and loaded listings keep theirs (Amr 2026-12-11)', () => {
+  const a = listing.newPricing(), b = listing.newPricing();
+  assert.deepEqual(a, { method: 'market', marketMode: 'match', autoMatch: true });
+  assert.notEqual(a, b); // a fresh object each time: the Pricing card fills defaults into it
+  const made = listing.newListing({ pricing: listing.newPricing() });
+  assert.equal(made.pricing.method, 'market');
+  // the model default stays unset: imports, syncs and copies made with newListing() get no auto match
+  assert.equal(listing.newListing().pricing, undefined);
+  const old = listing.newListing({ pricing: { method: 'manual' } });
+  listing.normalize(old);
+  assert.deepEqual(old.pricing, { method: 'manual' });
+  const plain = listing.newListing(); listing.normalize(plain);
+  assert.equal(plain.pricing, undefined);
 });

@@ -31,22 +31,23 @@
   }
 
   /**
-   * Best table for listing l: its item's preset if there is one, else P.marketTable over the item's own data (current
-   * sell listings, own excluded, plus per-tier averages) and its category's tier averages.
+   * Best table for listing l: P.marketTable over the item's own data (current sell listings, own excluded, plus per-tier
+   * averages) and its category's tier averages. An item with a preset gets the preset table only when UEX has no usable
+   * data for it (Amr 2026-12-04: market data wins; presets were checked first before v1.9.27).
    * Resolves to { table, tableKey, presetKey, source, marketBands, thin, counts: [item, category] }.
    */
   async function bestTable(l, mc) {
     const preset = l.id_item && PR.items.find(function (i) { return i.itemId === l.id_item; });
-    if (preset) {
-      return { table: JSON.parse(JSON.stringify(PR.tables[preset.table])), tableKey: preset.table, presetKey: preset.key,
-        source: 'preset: ' + PR.tables[preset.table].name, marketBands: null, thin: !!PR.tables[preset.table].thin, counts: null };
-    }
     const target = l.id_item ? (await mc.listings(l.id_item)).concat(await mc.itemAverages(l.id_item)) : [];
     const ci = catalogItem(l.id_item);
     const cat = l.id_category || (ci && ci.id_category);
     const peers = cat ? (await mc.categoryAverages(cat)).filter(function (o) { return o.item !== String(l.id_item); }) : [];
-    const res = P.marketTable(target, peers, { prior: mc.prior, name: 'Market fit: ' + ((ci && ci.name) || l.label || l.title), itemNoun: nounFor(cat) });
+    const res = P.marketTable(target, peers, { prior: mc.prior, name: 'Market fit: ' + ((ci && ci.name) || l.label || l.title), itemNoun: nounFor(cat), stat: S.settings && S.settings.fitStat });
     const used = {}; res.report.forEach(function (r) { used[r.source] = true; });
+    if (preset && !res.marketBands) {
+      return { table: JSON.parse(JSON.stringify(PR.tables[preset.table])), tableKey: preset.table, presetKey: preset.key,
+        source: 'preset: ' + PR.tables[preset.table].name + ' (no usable UEX data)', marketBands: null, thin: !!PR.tables[preset.table].thin, counts: null };
+    }
     return {
       table: res.table, tableKey: '', presetKey: '', marketBands: res.marketBands, thin: res.table.thin, counts: [target.length, peers.length],
       source: res.marketBands ? ['item', 'category'].filter(function (s) { return used[s]; }).join(' + ') + ' price data' + (used.filled ? ', gaps filled' : '')
@@ -188,23 +189,43 @@
   }
 
   // ---------------------------------------------------------------- cached whole-market facts (v1.9.14)
-  // Kept in localStorage so the Blueprints market check and the Live posts "!" survive restarts without refetching:
-  // market stats for 6 hours, sc-craft.tools blueprints (by exact name) for 7 days.
-  const STATS_TTL = 6 * 3600000, CRAFT_TTL = 7 * 86400000;
-  function cacheGet(key, ttl) {
-    try { const v = JSON.parse(localStorage.getItem(key)); return v && Date.now() - v.at < ttl ? v : null; } catch (e) { return null; }
-  }
+  // Kept in localStorage so the Blueprints market check and the Live posts "!" survive restarts: market stats are
+  // fresh for 6 hours, sc-craft.tools blueprints (by exact name) for 7 days, and only when fetched since this app start
+  // (Amr 2026-12-10: refresh everything on start). Older results are kept as "last known" (lastStats / lastCraft) until
+  // a new check replaces them (Amr 2026-12-10: remember market scan results from scan to scan); prune() drops ones
+  // older than KEEP_DAYS.
+  const STATS_TTL = 6 * 3600000, CRAFT_TTL = 7 * 86400000, KEEP_DAYS = 60;
+  const sessionStart = Date.now();
+  function cacheRead(key) { try { const v = JSON.parse(localStorage.getItem(key)); return v && v.at ? v : null; } catch (e) { return null; } }
+  function cacheGet(key, ttl) { const v = cacheRead(key); return v && v.at >= sessionStart && Date.now() - v.at < ttl ? v : null; }
   function cacheSet(key, data) { try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), data: data })); } catch (e) { /* full: skip */ } }
   /** Cached market:stats for an item: { at, data } or null (not fetched yet / expired). */
-  // v2: stats carry the 30-day price window (the globe); older cached copies are ignored
-  function cachedStats(idItem) { const c = idItem ? cacheGet('uex.mstats2.' + idItem, STATS_TTL) : null; return c && c.data && c.data.window ? c : null; }
+  // v3: stats carry the WTB listings themselves (wtb); older cached copies are ignored
+  const STATS_KEY = 'uex.mstats3.';
+  const statsOk = function (c) { return c && c.data && c.data.window && c.data.wtb ? c : null; };
+  function cachedStats(idItem) { return idItem ? statsOk(cacheGet(STATS_KEY + idItem, STATS_TTL)) : null; }
+  /** The last market:stats ever fetched for an item, however old: { at, data, stale } or null. stale = not fresh
+   *  (fetched before this app start, or past the 6-hour TTL). */
+  function lastStats(idItem) {
+    const c = idItem ? statsOk(cacheRead(STATS_KEY + idItem)) : null;
+    return c ? { at: c.at, data: c.data, stale: !cachedStats(idItem) } : null;
+  }
+  /** Drops cached market facts older than KEEP_DAYS (once per start). */
+  function prune() {
+    const cut = Date.now() - KEEP_DAYS * 86400000;
+    try {
+      Object.keys(localStorage).filter(function (k) { return /^uex\.(mstats|craft\.)/.test(k); }).forEach(function (k) {
+        const v = cacheRead(k); if (!v || v.at < cut || /^uex\.mstats[12]?\./.test(k)) localStorage.removeItem(k);
+      });
+    } catch (e) { /* ignore */ }
+  }
   /** market:stats for an item, from the cache unless fresh. Resolves to the stats, or null when the lookup failed. */
   async function marketStats(idItem, fresh) {
     const c = !fresh && cachedStats(idItem);
     if (c) return c.data;
     const r = await bridge.marketStats({ idItem: idItem });
     if (!r.ok) return null;
-    cacheSet('uex.mstats2.' + idItem, r.data); return r.data;
+    cacheSet(STATS_KEY + idItem, r.data); return r.data;
   }
   /** The sc-craft.tools blueprint named exactly `name` (a listing.craft snapshot), or null when there is none.
    *  Resolves to { craft, why }. */
@@ -227,6 +248,8 @@
 
   /** Cached craftByName result ({ at, data: { craft, why } }) or null. */
   function cachedCraft(name) { return cacheGet('uex.craft.' + String(name).toLowerCase(), CRAFT_TTL); }
+  /** The last craftByName result for this name, however old ({ at, data }) or null. */
+  function lastCraft(name) { return cacheRead('uex.craft.' + String(name).toLowerCase()); }
 
   /** Globe icon whose hover card is a table of the item's 30-day prices by quality band (stats.window). The card is
    *  fixed-positioned on document.body so scrolling lists and table cells do not clip it. Click toggles it too. */
@@ -277,5 +300,54 @@
     return icon;
   }
 
-  window.market = { context, bestTable, basePriceOptions, nounFor, recalcDialog, scanOptions, suggest, cachedStats, marketStats, craftByName, cachedCraft, globe };
+  // ---------------------------------------------------------------- WTB offers
+  // Amr 2026-12-04: the WTB count and its dialog leave out lowball offers. Kept: no price given (negotiable), or at
+  // least settings.wtbMinPct % (default 80) of your price for it (UEX.margin.wtbOffers). Needs the listing's price.
+  function wtbMinPct() { const v = Number(S.settings.wtbMinPct); return v >= 0 ? v : UEX.margin.DEFAULT_WTB_MIN_PCT; }
+  function wtbFor(stats, l) {
+    return UEX.margin.wtbOffers(stats && stats.wtb, { price: l && l.price, table: l && UEX.listing.effectiveTable(l), minPct: wtbMinPct(),
+      step: l && l.priceStep != null ? l.priceStep : UEX.listing.DEFAULT_PRICE_STEP });
+  }
+  /** The WTB listings for an item, lowballs hidden (shown on request), each with a link to it on UEX.
+   *  a = { idItem, name, listing? (yours, for the price comparison) }. onChange runs after the threshold changes. */
+  async function wtbDialog(a, onChange) {
+    const h = ui.h;
+    const open = function (url) { bridge.openExternal({ url: url }).then(function (x) { if (!x.ok) ui.toast(x.error, 'err'); }); };
+    const body = h('div', { class: 'small muted', text: 'Reading the WTB listings on UEX…' });
+    let showLow = false;
+    const close = ui.modal(h('div', { class: 'wtbdialog' }, h('h1', { text: 'Wanted to buy: ' + a.name }), body,
+      h('div', { class: 'row' }, h('button', { class: 'b sm', text: 'Every WTB for it on UEX', title: 'The UEX marketplace filtered to WTB listings for this item, lowballs included', onclick: function () { open(UEX.listing.wtbUrl(a.idItem)); } }),
+        h('div', { class: 'spacer' }), h('button', { class: 'b', text: 'Close', onclick: function () { close(); } }))));
+    const stats = await marketStats(a.idItem);
+    function draw() {
+      body.textContent = ''; body.className = '';
+      if (!stats) { body.appendChild(h('div', { class: 'msg err', text: 'Could not read the WTB listings from UEX.' })); return; }
+      const l = a.listing, res = wtbFor(stats, l), fmt = function (n) { return ui.fmt(Math.round(n)) + ' UEC'; };
+      const pct = h('input', { type: 'number', min: 0, max: 200, step: 5, value: res.minPct, class: 'pctin' });
+      pct.addEventListener('change', function () {
+        S.settings.wtbMinPct = Math.max(0, Number(pct.value) || 0); bridge.saveSettings({ settings: { wtbMinPct: S.settings.wtbMinPct } }); draw(); if (onChange) onChange();
+      });
+      body.appendChild(h('div', { class: 'row' }, h('span', { text: 'Hide offers under' }), pct, h('span', { text: '% of your price' + (l && l.price > 0 ? ' (' + fmt(l.price) + ')' : '') })));
+      body.appendChild(h('div', { class: 'small muted', text: 'Offers with no price (negotiable) are always shown; their text often names a price.' + (l && UEX.listing.effectiveTable(l) ? ' An offer that states a quality is compared with your price for that band.' : '') }));
+      if (!(l && l.price > 0)) body.appendChild(h('div', { class: 'msg warn', text: 'No listing price of yours to compare with, so every offer is shown.' }));
+      const rows = res.shown.concat(showLow ? res.hidden : []);
+      if (!rows.length) body.appendChild(h('div', { class: 'muted', text: stats.wtb.length ? 'No WTB offer is near your price.' : 'Nobody has a WTB listing up for this item.' }));
+      else body.appendChild(h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['Buyer', 'Offer', 'vs yours', 'Quality', 'Listing', ''].map(function (x) { return h('th', { text: x }); }))),
+        h('tbody', {}, rows.map(function (w) {
+          const low = res.hidden.indexOf(w) >= 0;
+          return h('tr', { class: low ? 'muted' : '' },
+            h('td', { text: w.user }),
+            h('td', { class: 'num', text: w.price > 0 ? fmt(w.price) + (w.unit && w.unit !== 'unit' ? ' / ' + w.unit : '') : 'No price (negotiable)' }),
+            h('td', { class: 'num', text: w.pct != null ? Math.round(w.pct) + '%' : '' }),
+            h('td', { text: w.quality ? 'Q' + w.quality : '' }),
+            h('td', { title: w.description, text: w.title + (w.price > 0 ? '' : (w.description ? ': ' + w.description.replace(/\s+/g, ' ').slice(0, 90) : '')) }),
+            h('td', {}, w.url ? h('button', { class: 'b sm', text: 'Open on UEX', onclick: function () { open(w.url); } }) : null));
+        }))));
+      if (res.hidden.length) body.appendChild(h('label', { class: 'row small' }, h('input', { type: 'checkbox', checked: showLow, onchange: function (e) { showLow = e.target.checked; draw(); } }),
+        ' Show the ' + res.hidden.length + ' lower offer' + (res.hidden.length === 1 ? '' : 's') + ' too'));
+    }
+    draw();
+  }
+
+  window.market = { wtbFor, wtbDialog, context, bestTable, basePriceOptions, nounFor, recalcDialog, scanOptions, suggest, cachedStats, lastStats, marketStats, craftByName, cachedCraft, lastCraft, prune, globe };
 })();

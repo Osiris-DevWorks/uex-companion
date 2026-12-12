@@ -166,3 +166,23 @@ test('sales: your closed deals in the last 30 days by band; no table means quali
   const u = SA.windowBands(deals, null, P.STD_BANDS, now);
   assert.equal(u.unknown.n, 3); assert.equal(u.bands.every((b) => b.n === 0), true);
 });
+
+test('WTB offers: lowballs hidden, no-price offers kept, a stated quality compared with its band price', () => {
+  const st = M.marketStats([
+    { operation: 'buy', user_username: 'A', price: '0', title: 'WTB', slug: 's1' },
+    { operation: 'buy', user_username: 'B', price: '75000', title: 'WTB 20x' },
+    { operation: 'buy', user_username: 'C', price: '900000', title: 'WTB' },
+    { operation: 'buy', user_username: 'C', price: '950000', title: 'WTB again' },
+    { operation: 'buy', user_username: 'D', price: '1500000', title: 'WTB Q750', quality: 750 },
+    { operation: 'buy', user_username: 'me', price: '1', title: 'mine' },
+  ], [], { me: 'me', quality: (r) => Number(r.quality) || 0 });
+  assert.equal(st.wtb.length, 5, 'own WTB left out');
+  assert.equal(st.wtb[0].url, 'https://uexcorp.space/marketplace/item/info/s1/');
+  const table = { refBand: 0, bands: [{ min: 500, max: 599, mult: 1 }, { min: 700, max: 799, mult: 2 }] };
+  const r = M.wtbOffers(st.wtb, { price: 1000000, table, step: 1000 });
+  assert.deepEqual(r.shown.map((w) => w.user).sort(), ['A', 'C', 'C']);
+  assert.deepEqual(r.hidden.map((w) => w.user).sort(), ['B', 'D'], 'D offers 1.5M for a 2M band');
+  assert.equal(r.buyers, 2);
+  assert.equal(M.wtbOffers(st.wtb, { price: 1000000, table, minPct: 70 }).buyers, 3, 'D at 75% of its band passes a 70% bar');
+  assert.equal(M.wtbOffers(st.wtb, {}).buyers, 4, 'no price of yours: every offer counts');
+});

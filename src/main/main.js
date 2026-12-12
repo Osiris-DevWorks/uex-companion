@@ -274,6 +274,21 @@ function register() {
     }).filter((o) => o.quality > 0 && o.price > 0);
   });
 
+  // Other sellers' active sell listings of one material (Source materials in a deal's order; Amr 2026-12-04).
+  // a = { idItem }. Sold-out and your own listings are left out; quality from the field, else the title/description.
+  handle('market:materialListings', async (a) => {
+    const c = lookups();
+    const rows = await c.listings({ id_item: a.idItem, operation: 'sell' });
+    const me = await myUsername(c).catch(() => '');
+    return rows.filter((r) => !Number(r.is_sold_out) && !(me && r.user_username === me)).map((r) => {
+      const q = Number(r.quality);
+      return { id: Number(r.id), slug: String(r.slug || ''), title: String(r.title || ''), seller: String(r.user_name || r.user_username || ''),
+        price: Number(r.price) || 0, currency: String(r.currency || 'UEC'), unit: String(r.unit || ''), location: String(r.location || ''),
+        quality: q > 1 ? q : pricingLib.parseQuality(r.title) || pricingLib.parseQuality(r.description) || 0,
+        inStock: r.in_stock == null ? null : Number(r.in_stock), added: Number(r.date_added) * 1000 || 0 };
+    });
+  });
+
   // Tier averages from UEX (one record per item + quality tier), as observations. a = { idItem } or { idCategory }.
   handle('market:averages', async (a) => {
     const params = Object.assign(a.idCategory ? { id_category: a.idCategory } : { id_item: a.idItem }, { operation: 'sell', currency: 'UEC' });

@@ -204,8 +204,9 @@
   // o = { changed(), ensureFolder(): string, add(entries, at) }  (at: true = cover, number = index, omitted = end)
 
   function ensureComposition(l) {
-    if (!l.composer) l.composer = CP.newComposition();
-    if (!l.composer.pricing) l.composer.pricing = CP.newPricing();
+    if (!l.composer) l.composer = CP.newComposition({ pricing: CP.newPricing() });
+    // a composition saved before it had a pricing setting keeps the old default (on)
+    if (!l.composer.pricing) l.composer.pricing = CP.newPricing({ enabled: true });
     return l.composer;
   }
 

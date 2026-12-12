@@ -88,7 +88,9 @@
       body.appendChild(costCard(ref, refLabel));
       body.appendChild(priceCard(sum, refLabel));
       body.appendChild(weightsCard(model));
-      body.appendChild(bandsCard(model, sum));
+      // inside the Pricing card's Advanced fold (renderer/pricecard.js) the band table is the card's own
+      if (ctx.advanced) body.appendChild(h('div', { class: 'card' }, h('h3', { text: 'Quote a buyer' }), calculator(model)));
+      else body.appendChild(bandsCard(model, sum));
     }
 
     // 1. production cost
@@ -116,7 +118,7 @@
           h('td', { class: 'num' }, h('div', { class: 'row nowrap' }, inp, badge, reset)),
           h('td', { class: 'num', text: s.cost != null ? ui.fmt(Math.round(s.cost)) : '–' }));
       });
-      return h('div', { class: 'card' }, h('h3', { text: '1 · Production cost' }),
+      return h('div', { class: 'card' }, h('h3', { text: ctx.advanced ? 'Production cost' : '1 · Production cost' }),
         h('div', { class: 'scrollx' }, h('table', { class: 't' },
           h('thead', {}, h('tr', {}, ['Slot', 'Material', 'Amount', 'Price', 'Cost at ' + refLabel].map(function (x, i) { return h('th', { text: x, class: i >= 2 ? 'num' : '' }); }))),
           h('tbody', {}, rows, h('tr', {}, h('td', { colspan: 4, class: 'num muted', text: 'Production cost at ' + refLabel + (c.complete ? '' : ' (missing prices left out)') }),
@@ -133,7 +135,7 @@
       const recalc = h('button', { class: 'b sm', text: 'Recalculate…', title: 'Looks up the latest UEX listings and averages for ' + refLabel, onclick: function () {
         market.recalcDialog(l, function (price) { v.uexPrice = price; update(); ui.toast('UEX price set to ' + ui.fmt(price) + ' UEC. Use Replace on UEX to post it.', 'ok'); }, v.uexPrice);
       } });
-      const card = h('div', { class: 'card' }, h('h3', { text: '2 · List price' }),
+      const card = h('div', { class: 'card' }, h('h3', { text: ctx.advanced ? 'Weighted pricing: UEX price × your multiplier' : '2 · List price' }),
         h('div', { class: 'grid' },
           h('label', { class: 'f' }, 'UEX price for ' + refLabel, h('div', { class: 'row nowrap' }, uexIn, recalc)),
           stat('Production cost', sum.cost ? ui.fmt(Math.round(sum.cost)) : '–', 'Materials at Q' + Math.max(501, l.table.bands[l.table.refBand].min) + '+'),
@@ -173,7 +175,7 @@
         row.appendChild(ui.field(st, inp, '', 'How much buyers value this bonus (1 = fully, 0.25 = a quarter). Your default: ' + V.statWeight(st, null, defaults()) +
           (fu ? '. One ' + fu.one + ' counts as a +' + fu.points + '% bonus at weight 1, so weight 2 values a ' + fu.one + ' like +' + (fu.points * 2) + '%.' : '')));
       });
-      return h('div', { class: 'card' }, h('h3', { text: '3 · Bonus weights' }), row,
+      return h('div', { class: 'card' }, h('h3', { text: ctx.advanced ? 'Bonus weights (Weighted by stat bonus)' : '3 · Bonus weights' }), row,
         h('div', { class: 'row' }, h('button', { class: 'b sm', text: 'Save as my defaults', onclick: async function () {
           S.settings.statWeights = Object.assign({}, S.settings.statWeights || {}, v.weights);
           const r = await bridge.saveSettings({ settings: { statWeights: S.settings.statWeights } });
@@ -198,7 +200,13 @@
             h('td', { class: 'num', text: c.cost != null ? ui.fmt(Math.round(c.cost)) : '–' }),
             h('td', { class: 'num', text: (c.belowFloor ? '⚠ ' : '') + (c.markup != null ? fmtX(c.markup) : '') }));
         })));
-      const card = h('div', { class: 'card' }, h('h3', { text: '4 · Band prices' }), h('div', { class: 'scrollx' }, tbl),
+      // Fit curve to (Amr 2026-12-09), at the top of this card: fitting opens the hand editor (the fitted prices replace
+      // the weighted curve) and runs the fit there; nothing changes until Apply. In hand-edit mode the editor has its own.
+      const fitRow = v.manual ? null : h('div', { class: 'row' }, h('span', { text: 'Fit curve to:' }), tables.fitStatSelect(),
+        h('button', { class: 'b sm', text: 'Fit band prices to UEX…', title: 'Opens the table editor and fits every band to UEX market prices for this item. You review and edit the prices before applying.', onclick: function () {
+          tables.fitOnOpen(); v.manual = true; ctx.changed(); ctx.redraw();
+        } }));
+      const card = h('div', { class: 'card' }, h('h3', { text: '4 · Band prices' }), fitRow, h('div', { class: 'scrollx' }, tbl),
         h('div', { class: 'row' }, under.length ? h('span', { class: 'badge warn', text: '⚠ ' + under.map(function (r) { return r.label; }).join(', ') + ' under ' + floor() + '× production cost' })
           : h('span', { class: 'badge ok', text: 'No band under ' + floor() + '× production cost' }),
           h('span', { class: 'small muted', text: 'Bands above the listed one are priced by weighted bonus; the listed band and below keep the market table\'s multipliers.' })));

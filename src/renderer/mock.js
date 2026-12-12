@@ -33,7 +33,11 @@
       return ok([n(1, 400000, 400000, 2), n(2, 400000, 2400000, 4), n(3, 400000, null, 6), n(4, 400000, 5800000, 9), n(5, 400000, 390000, 12), n(6, 400000, null, null), n(7, 400000, null, null, { date_hidden_client: now - 3 * day }), n(8, 400000, 380000, 40), n(9, 900000, null, null)]); },
     dealMessages: (a) => { const now = Math.floor(Date.now() / 1000); const id = Number(String(a.hash).slice(1)) || a.id;
       const m = (i, who, text, mins, read) => ({ id: id * 10 + i, id_negotiation: id, event: null, message: text, user_username: who, user_name: who === 'mockuser' ? 'Mock User' : 'Buyer ' + id, date_added: now - mins * 60, date_read: read ? now : 0 });
-      return ok(id === 6 ? [m(1, 'buyer6', 'Hi, is the Q700 one still available?', 300, true), m(2, 'mockuser', 'Yes, 1.2M for 700-799.', 240, true), m(3, 'buyer6', 'Can you do 1.1M? I can meet at Area18 tonight.', 30, false)] : []); },
+      return ok(id === 6 ? [m(1, 'buyer6', 'Hi, is the Q700 one still available?', 300, true), m(2, 'mockuser', 'Yes, 1.2M for 700-799.', 240, true), m(3, 'buyer6', 'Can you do 1.1M? I can meet at Area18 tonight.', 30, false)] : id === 9 ? [m(1, 'buyer9', 'Interested in a Q800.', 9000, true), m(2, 'mockuser', 'Sure, 2.4M for 800-899. When can you meet?', 7200, true)] : []); },
+    materialListings: (a) => ok([
+      { id: 501, slug: 'titanium-959q-x1', title: 'Titanium (959Q)', seller: 'Miner One', price: 10000000, currency: 'UEC', unit: 'scu', location: 'Area18', quality: 959, inStock: 3, added: Date.now() - 86400000 },
+      { id: 502, slug: 'titanium-cheap-x2', title: 'Titanium 420q', seller: 'Miner Two', price: 900000, currency: 'UEC', unit: 'scu', location: '', quality: 420, inStock: null, added: Date.now() - 3 * 86400000 },
+      { id: 503, slug: 'titanium-noq-x3', title: 'Titanium bulk', seller: 'Miner Three', price: 400000, currency: 'UEC', unit: 'scu', location: 'Lorville', quality: 0, inStock: null, added: Date.now() - 5 * 86400000 }]),
     sendDealMessage: (a) => { rec('sendDealMessage', a); return ok({ id_message: 999 }); },
     commodityPrices: () => ok({ at: Date.now(), prices: { Titanium: 8144, Gold: 28742, Lindinium: 47443, Stileron: 137414, Quantainium: 148919, Tungsten: 10342, Aslarite: 5100, Iron: 380 } }),
     downloadImage: () => err('mock: no downloads'),
@@ -44,7 +48,7 @@
     wikiImageFetch: (a) => { rec('wikiImageFetch', a); return ok({ path: '/mock/assets/' + a.folder + '/' + (a.sub ? a.sub + '/' : '') + a.file, bytes: 1000, thumb: '' }); },
     averages: () => ok([]),
     marketStats: (a) => { const now = Date.now() / 1000, d = 86400; const hot = a.idItem % 2 === 0;
-      return ok(UEX.margin.marketStats([0, 1, 2, 3].map((i) => ({ operation: 'sell', is_sold_out: hot && i < 2 ? 1 : 0, date_added: now - (hot ? 5 : 40) * d, user_username: 'other', price: 700000 + i * 150000, title: 'Q' + (550 + i * 100) })).concat(hot ? [{ operation: 'buy', user_username: 'b1' }, { operation: 'buy', user_username: 'b2' }] : []),
+      return ok(UEX.margin.marketStats([0, 1, 2, 3].map((i) => ({ operation: 'sell', is_sold_out: hot && i < 2 ? 1 : 0, date_added: now - (hot ? 5 : 40) * d, user_username: 'other', price: 700000 + i * 150000, title: 'Q' + (550 + i * 100) })).concat(hot ? [{ operation: 'buy', user_username: 'b1', price: 0, title: 'WTB it', description: 'paying 900k each', slug: 'wtb-a' }, { operation: 'buy', user_username: 'b2', price: 100000, title: 'WTB cheap', slug: 'wtb-b' }, { operation: 'buy', user_username: 'b3', price: 2000000, title: 'WTB 2x', slug: 'wtb-c' }] : []),
         [{ tier: 2, avg: 820000, week: 800000, month: 810000, count: 3 }, { tier: 4, avg: 1900000, week: null, month: 1850000, count: 1 }],
         { quality: (r) => UEX.pricing.parseQuality(r.title) || 0 })); },
     tierPrices: () => ok([{ tier: 2, avg: 820000, week: 800000, month: 810000, count: 3 }, { tier: 4, avg: 1900000, week: null, month: 1850000, count: 1 }]),

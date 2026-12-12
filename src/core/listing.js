@@ -12,9 +12,15 @@
 
   const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
+  /** Pricing a listing starts with when it is created by hand or in the wizard (Amr 2026-12-11): Market fit, Match
+   *  market prices. `autoMatch` makes the Pricing card look UEX up once and apply the market prices; it is dropped
+   *  after that (or when no data comes back, which falls back to the old default). Never set on load or import. */
+  function newPricing() { return { method: 'market', marketMode: 'match', autoMatch: true }; }
+
   function newListing(over) {
     return Object.assign({
       id: 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      lowOffSet: 1,              // tables start at 500-599 from the start; normalize won't strip bands added later
       label: '',                 // local nickname
       presetKey: '',
       id_category: null, id_item: null, id_star_system: null, id_terminal: null,
@@ -46,8 +52,12 @@
   function craftDefaults(l) {
     if (!l || !l.craft) return l;
     l.source = 'crafted'; l.availability = 'on_demand';
+    // Made to order, so the quantity is 99 (Amr, 2026-12-09); 0 (marked out of stock) is a deliberate choice and kept.
+    const n = l.in_stock == null || l.in_stock === '' ? null : Number(l.in_stock);
+    if (n == null || (n > 0 && n < CRAFT_STOCK)) l.in_stock = CRAFT_STOCK;
     return l;
   }
+  const CRAFT_STOCK = 99;
 
   function normalize(l) {
     if (!Array.isArray(l.images)) l.images = l.imagePath ? [l.imagePath] : [];
@@ -59,8 +69,21 @@
     if (!Array.isArray(l.imageCredits)) l.imageCredits = [];
     if (l.descriptionFooter === OLD_FOOTER) l.descriptionFooter = DEFAULT_FOOTER;
     if (l.craft && !l.craftDefaultsSet) { craftDefaults(l); l.craftDefaultsSet = 1; } // once: later choices stick
+    // once (v1.9.33): craftable listings saved with a quantity under 99 get 99. Live ones are left alone: their stock
+    // is on UEX and changes only through Stock / Bulk edit (no repost), so the local value keeps matching UEX.
+    if (l.craft && !l.stockDefaultsSet && !isLive(l)) {
+      const n = l.in_stock == null || l.in_stock === '' ? null : Number(l.in_stock);
+      if (n == null || (n > 0 && n < CRAFT_STOCK)) l.in_stock = CRAFT_STOCK;
+      l.stockDefaultsSet = 1;
+    }
     // once: armor listings made before v1.9.11 switch from 'unit' to 'set' (Amr sells armor only as full sets)
     if (!l.unitDefaultsSet) { applyDefaultUnit(l); l.unitDefaultsSet = 1; }
+    // 0-499 off on existing listings too, once (Amr 2026-12-10, live ones included: they show as changed until replaced)
+    if (!l.lowOffSet) {
+      if (l.table) l.table = pricing.dropLow(l.table);
+      if (l.valuation && l.valuation.baseTable) l.valuation.baseTable = pricing.dropLow(l.valuation.baseTable);
+      l.lowOffSet = 1;
+    }
     // Listings imported before importDefaults 2 were set to repost their posted text verbatim; give them the same
     // defaults as listings made in the app (quality suffix + generated description). Runs once per listing.
     if ((l.posted || []).some(function (p) { return p.imported; }) && l.importDefaults !== 2) {
@@ -85,6 +108,9 @@
 
   // ---- backfill from UEX: rows from GET /marketplace_listings?username=<me> (active, public listings only)
   const LISTING_URL = 'https://uexcorp.space/marketplace/item/info/';
+  /** UEX marketplace filtered to everyone's WTB (buy) listings for one item (Amr 2026-12-04). The page's own filter
+   *  fields (operation, id_item, type) work as query parameters; checked on the site for NDB-30 (47). */
+  function wtbUrl(idItem) { return 'https://uexcorp.space/marketplace/home/?type=item&operation=buy&id_item=' + encodeURIComponent(Number(idItem)); }
 
   function remoteEntry(r) {
     return {
@@ -146,25 +172,37 @@
       autoDescription: true, descriptionManual: r.description || '', is_hidden: 0, importDefaults: 2,
     });
     const preset = l.id_item && presets.items.find(function (i) { return i.itemId === l.id_item; });
-    if (preset) { l.presetKey = preset.key; l.tableKey = preset.table; l.table = JSON.parse(JSON.stringify(presets.tables[preset.table])); }
+    if (preset) { l.presetKey = preset.key; l.tableKey = preset.table; l.table = pricing.dropLow(presets.tables[preset.table]); }
     l.posted = [remoteEntry(r)];
     return l;
   }
 
   /** Matches rows to local listings by UEX id. Known ones get their entry refreshed (price, expiry);
-   *  unknown ones become new local listings. Returns { created: [listing], updated: n }. */
+   *  unknown ones become new local listings. A price changed on UEX itself is copied to the post entry and, when that
+   *  post is the listing's current live one, to the listing's list price too (and weighted pricing's UEX price, which
+   *  would otherwise re-derive the old one). Returns { created: [listing], updated: n, repriced: [listing] }. */
   function mergeRemote(listings, rows) {
-    const created = []; let updated = 0;
+    const created = [], repriced = []; let updated = 0;
     rows.forEach(function (r) {
       const id = Number(r.id);
       const owner = listings.find(function (l) { return (l.posted || []).some(function (p) { return Number(p.id_listing) === id; }); });
       if (!owner) { created.push(fromRemote(r)); return; }
       const p = owner.posted.find(function (x) { return Number(x.id_listing) === id; });
+      const price = r.price != null && r.price !== '' && Number(r.price) >= 0 ? Number(r.price) : null;
       Object.assign(p, { production: true, expires: r.date_expiration ? r.date_expiration * 1000 : p.expires, sig: postSig(r.title, r.description, r.price) });
+      if (price != null) {
+        p.price = price;
+        const current = owner.posted.filter(function (x) { return x.production; })[0] === p;
+        if (current && Number(owner.price) !== price) {
+          owner.price = price;
+          if (owner.valuation) owner.valuation.uexPrice = price / (owner.valuation.multiplier || 1);
+          repriced.push(owner);
+        }
+      }
       if (r.slug && !p.url) { p.slug = r.slug; p.url = LISTING_URL + r.slug + '/'; }
       updated++;
     });
-    return { created: created, updated: updated };
+    return { created: created, updated: updated, repriced: repriced };
   }
 
   /** Repairs duplicates where one UEX post is tracked by two local listings (a Sync before ids were compared as numbers
@@ -427,5 +465,5 @@
     return { hits: [], dropped: '' };
   }
 
-  return { ARMOR_CATEGORIES, applyDefaultUnit, searchItems, MAX_IMAGE_BYTES, DEFAULT_PRICE_STEP, DEFAULT_FOOTER, STORE_FOOTER, craftDefaults, creditText, COMPARE_URL, compareItemFor, fillCompareItem, compareUrl, newListing, normalize, expiresAt, isLive, postSig, currentSig, postEntry, liveState, fromRemote, remotePhotos, mergeRemote, dedupePosts, coverImage, slug, assetFolderName, sanitizeTitle, stripQualitySuffix, effectiveTable, buildTitle, buildDescription, validate, buildPayload, redact };
+  return { newPricing, wtbUrl, ARMOR_CATEGORIES, applyDefaultUnit, searchItems, MAX_IMAGE_BYTES, DEFAULT_PRICE_STEP, DEFAULT_FOOTER, STORE_FOOTER, craftDefaults, creditText, COMPARE_URL, compareItemFor, fillCompareItem, compareUrl, newListing, normalize, expiresAt, isLive, postSig, currentSig, postEntry, liveState, fromRemote, remotePhotos, mergeRemote, dedupePosts, coverImage, slug, assetFolderName, sanitizeTitle, stripQualitySuffix, effectiveTable, buildTitle, buildDescription, validate, buildPayload, redact };
 });
