@@ -183,10 +183,10 @@ test('deals:listingsGone: listings UEX no longer returns are gone; failed checks
   global.fetch = async (url) => {
     const id = Number(new URL(url).searchParams.get('id')); asked.push(id);
     if (id === 3) return { ok: false, status: 500, text: async () => 'boom' };
-    const data = id === 1 ? [{ id: 1, title: 'still here' }] : [];
+    const data = id === 1 ? { id: 1, title: 'still here' } : id === 4 ? [{ id: 4 }] : [];
     return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok', data }) };
   };
-  const r = await call('deals:listingsGone', { ids: [1, 2, 2, 3, 0] });
+  const r = await call('deals:listingsGone', { ids: [1, 2, 2, 3, 4, 0] });
   assert.deepEqual(r.data, { 2: true });
   const n = asked.length;
   const again = await call('deals:listingsGone', { ids: [1, 2] });

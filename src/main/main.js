@@ -236,7 +236,11 @@ function register() {
     const c = lookups();
     for (let i = 0; i < todo.length; i += 4) {
       await Promise.all(todo.slice(i, i + 4).map(async (id) => {
-        try { const rows = await c.listings({ id: id }); listingSeen[id] = { gone: !rows.some((r) => Number(r.id) === id), at: Date.now() }; }
+        try {
+          // ?id= answers with the listing itself (an object) when it exists, an empty list when it does not
+          const d = await c.listings({ id: id }), rows = Array.isArray(d) ? d : d ? [d] : [];
+          listingSeen[id] = { gone: !rows.some((r) => r && Number(r.id) === id), at: Date.now() };
+        }
         catch (e) { logger.warn('deals:listingsGone', e, { id: id }); }
       }));
     }
