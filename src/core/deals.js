@@ -46,6 +46,15 @@
       .sort(function (a, b) { return b.modified - a.modified; });
   }
 
+  /** Deals whose listing is gone from UEX left out (Amr 2026-12-17): the website's negotiations page hides a deal once
+   *  its listing is deleted, but GET /marketplace_negotiations still reports it as open, so the app listed deals UEX
+   *  shows as 0. gone: { id_listing: true } for listings UEX no longer returns; listings not checked (or whose check
+   *  failed) stay in. */
+  function withoutGone(deals, gone) {
+    if (!gone) return deals || [];
+    return (deals || []).filter(function (d) { return !(d.idListing && gone[d.idListing]); });
+  }
+
   /** Messages oldest first: { id, text, event, from, fromName, mine, at, readAt }. */
   function messages(rows, me) {
     const meL = String(me || '').toLowerCase();
@@ -260,5 +269,5 @@
   /** Tab-separated text of reqExport, for Copy (pastes into a spreadsheet as columns). */
   function reqText(grid) { return grid.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n'); }
 
-  return { REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
+  return { REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
 });

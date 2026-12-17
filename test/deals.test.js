@@ -192,3 +192,9 @@ test('requisition: columns, costs at quality odds, and the export grid', () => {
   assert.equal(few.length, 4, 'no total row without the cost column');
   assert.equal(D.reqText([['a', 'b\tc'], [1, null]]), 'a\tb c\n1\t');
 });
+
+test('deals: deals on deleted listings are left out, as on UEX', () => {
+  const rows = D.openDeals([neg({ id: 1, id_listing: 77 }), neg({ id: 2, id_listing: 88 }), neg({ id: 3, id_listing: 0 })]);
+  assert.deepEqual(D.withoutGone(rows, { 88: true }).map((d) => d.id).sort(), [1, 3]);
+  assert.equal(D.withoutGone(rows, null).length, 3);
+});

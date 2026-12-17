@@ -108,7 +108,10 @@
     running = (async function () {
       const r = await bridge.negotiations({});
       if (!r.ok) { st.error = r.error; st.at = st.at || Date.now(); done(st); return; }
-      st.error = ''; st.rows = D.openDeals(r.data); st.at = Date.now();
+      let rows = D.openDeals(r.data);
+      const g = await bridge.dealListingsGone({ ids: rows.map(function (d) { return d.idListing; }) });
+      if (g.ok) rows = D.withoutGone(rows, g.data); // deals on deleted listings, hidden as on UEX
+      st.error = ''; st.rows = rows; st.at = Date.now();
       const open = {}; st.rows.forEach(function (d) { open[d.id] = true; });
       Object.keys(st.msgs).forEach(function (k) { if (!open[k]) { delete st.msgs[k]; delete st.seen[k]; } });
       done(st);

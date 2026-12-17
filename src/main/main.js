@@ -226,6 +226,23 @@ function register() {
   });
   // The user's negotiations (sales history) for "Sales at this price"; core/sales.js reads them.
   handle('live:negotiations', async () => lookups().negotiations());
+  // Deals tab: which of the deals' listings UEX no longer returns (deleted; GET /marketplace_listings?id= comes back
+  // empty). The website hides deals on those, so the tab does too (Amr 2026-12-17). A gone listing stays gone for the
+  // session; one still there is re-checked after 30 minutes; a failed check reports nothing, so the deal stays.
+  const listingSeen = {};
+  handle('deals:listingsGone', async (a) => {
+    const ids = Array.from(new Set(((a && a.ids) || []).map(Number).filter((n) => n > 0)));
+    const now = Date.now(), todo = ids.filter((id) => { const c = listingSeen[id]; return !c || (!c.gone && now - c.at > 1800000); });
+    const c = lookups();
+    for (let i = 0; i < todo.length; i += 4) {
+      await Promise.all(todo.slice(i, i + 4).map(async (id) => {
+        try { const rows = await c.listings({ id: id }); listingSeen[id] = { gone: !rows.some((r) => Number(r.id) === id), at: Date.now() }; }
+        catch (e) { logger.warn('deals:listingsGone', e, { id: id }); }
+      }));
+    }
+    const gone = {}; ids.forEach((id) => { if (listingSeen[id] && listingSeen[id].gone) gone[id] = true; });
+    return gone;
+  });
   // Deals tab: one deal's messages, and a reply. The renderer confirms every reply with the user before calling this.
   handle('deals:messages', async (a) => lookups().negotiationMessages(a.hash ? { hash: a.hash } : { id_negotiation: a.id }));
   handle('deals:send', async (a) => {
