@@ -531,7 +531,7 @@
   function invoiceText(o) {
     const t = totals(o);
     const lines = o.lines.map(function (x) {
-      return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 ? ', ' + x.bandLabel : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
+      return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 ? ', ' + P.tierText(x.bandLabel) : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
         ': ' + ui.fmt(x.price) + ' each = ' + ui.fmt(lineTotal(x)) + ' aUEC';
     });
     return ['Invoice'].concat(lines, [''], t.pct ? ['Subtotal: ' + ui.fmt(t.sub) + ' aUEC', 'Discount (' + t.pct + '%): -' + ui.fmt(t.off) + ' aUEC'] : [],

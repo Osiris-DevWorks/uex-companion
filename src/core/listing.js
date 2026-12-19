@@ -254,7 +254,8 @@
   // " - Q500-599 price - band prices in description" as appended by buildTitle (any band label; "multipliers in
   // description" before v1.9.4), and since the band names " - Uncommon Q600-699 price - …" / " - Tier C Q600-699 …"
   const TITLE_TAIL = ' price - band prices in description';
-  const QUALITY_SUFFIX = /\s*-\s*(?:[A-Za-z+]+(?: [A-Za-z+]+)?\s+)?Q[\d+]+(?:-\d+)? price - (?:multipliers|band prices) in description\s*$/i;
+  // and since v1.9.43 tiers: " - Common Q5xx price - …", " - Legendary Q90x-94x …", " - Mythic Q95x …" (sanitizeTitle drops '+')
+  const QUALITY_SUFFIX = /\s*-\s*(?:[A-Za-z+]+(?: [A-Za-z+]+)?\s+)?Q[\dx+]+(?:-[\dx]+)? price - (?:multipliers|band prices) in description\s*$/i;
   /** Title without the quality suffix, e.g. for titles imported from listings this app posted. */
   function stripQualitySuffix(t) { return String(t || '').replace(QUALITY_SUFFIX, ''); }
 
@@ -265,7 +266,9 @@
       t = stripQualitySuffix(t); // never twice
       const ref = tbl.bands[tbl.refBand];
       const name = ref.label ? '' : pricing.bandName(ref);
-      const suffix = ' - ' + (name ? name + ' Q' + pricing.bandRange(ref) : 'Q' + pricing.bandLabel(ref)) + TITLE_TAIL;
+      // quality as a tier ("Q5xx"), not an exact range (Amr, 2026-12-19); "Below 5xx" reads badly after Q
+      const tier = pricing.tierRange(ref), range = /^Below/.test(tier) ? pricing.bandRange(ref) : tier;
+      const suffix = ' - ' + (name ? name + ' Q' + range : 'Q' + (ref.label || range)) + TITLE_TAIL;
       // keep the suffix whole within UEX's 140 characters: shorten the item text at a word boundary instead
       const room = 140 - suffix.length;
       let base = sanitizeTitle(t);
@@ -335,7 +338,7 @@
     if (!tbl) return l.descriptionManual || '';
     const craft = l.craft && l.craft.effects && l.craft.effects.length ? l.craft : null;
     const link = compareUrl(l);
-    return pricing.buildDescription(tbl, { itemNoun: tbl.itemNoun, footer: l.descriptionFooter, extra: l.descriptionExtra,
+    return pricing.buildDescription(tbl, { tiers: true, itemNoun: tbl.itemNoun, footer: l.descriptionFooter, extra: l.descriptionExtra,
       price: Number(l.price) > 0 ? Number(l.price) : 0, step: l.priceStep == null ? DEFAULT_PRICE_STEP : l.priceStep, currency: 'aUEC',
       bandStats: craft ? function (b) { return crafting.bandLines(craft, b, { list: true }); } : null, bandNote: CRAFT_NOTE,
       rule: craft && l.valuation && l.valuation.rule ? l.valuation.rule : '',
