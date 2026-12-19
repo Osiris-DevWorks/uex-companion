@@ -215,7 +215,7 @@
     const comp = l.composer, pr = comp.pricing, tbl = UEX.listing.effectiveTable(l);
     draw(canvas, comp, imgs);
     const pricing = !!(pr.enabled && tbl);
-    if (pricing) drawPricing(pcanvas, CP.pricingRows(tbl, Object.assign({ label: tbl.kind === 'pips' ? null : UEX.pricing.bandLabel }, pr, { price: Number(l.price) || 0, step: l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep, bandPrices: UEX.pricing.bandPrices })), { font: comp.font, dim: pr.dim, comp: comp }, imgs);
+    if (pricing) drawPricing(pcanvas, CP.pricingRows(tbl, Object.assign({ label: tbl.kind === 'pips' ? null : UEX.pricing.tierLabel }, pr, { price: Number(l.price) || 0, step: l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep, bandPrices: UEX.pricing.bandPrices })), { font: comp.font, dim: pr.dim, comp: comp }, imgs);
     return pricing;
   }
 

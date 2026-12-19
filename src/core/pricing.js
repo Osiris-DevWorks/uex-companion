@@ -42,6 +42,37 @@
     return n ? n + ' (' + bandRange(b) + ')' : bandRange(b);
   }
 
+  /** A band's quality range as buyers see it (Amr, 2026-12-19): crafting gives a tier, not an exact number, so
+   *  listings say "5xx" instead of "500-599". 500-599 -> "5xx", 500-699 -> "5xx-6xx", 900-949 -> "90x-94x",
+   *  950-1000 -> "95x+", 0-499 -> "Below 5xx"; ranges that do not fall on tens keep their numbers. */
+  function tierRange(b) {
+    const lo = Number(b.min), top = Number(b.max) >= 999, hi = top ? 999 : Number(b.max);
+    if (!isFinite(lo) || !isFinite(hi) || hi < lo) return bandRange(b);
+    if (lo === 0 && (hi + 1) % 100 === 0) return 'Below ' + (hi + 1) / 100 + 'xx';
+    if (lo % 100 === 0 && (hi + 1) % 100 === 0) {
+      const a = lo / 100, z = (hi + 1) / 100 - 1;
+      return a === z ? a + 'xx' : a + 'xx-' + z + 'xx';
+    }
+    if (lo % 10 === 0 && (hi + 1) % 10 === 0) {
+      if (top) return lo / 10 + 'x+';
+      const a = lo / 10, z = (hi + 1) / 10 - 1;
+      return a === z ? a + 'x' : a + 'x-' + z + 'x';
+    }
+    return bandRange(b);
+  }
+  /** bandLabel for buyers: "Rare (7xx)", the tier range alone without a name, or the band's own custom label. */
+  function tierLabel(b, scheme) {
+    if (b.label) return b.label;
+    const n = bandName(b, scheme);
+    return n ? n + ' (' + tierRange(b) + ')' : tierRange(b);
+  }
+  /** Rewrites exact ranges in a label made by bandLabel ("Rare (700-799)") as tiers ("Rare (7xx)"), for text that
+   *  stored the label, e.g. order lines in an invoice. */
+  function tierText(label) {
+    return String(label || '').replace(/\b(\d{1,4})-(\d{1,4})\b/g, function (m, a, z) { return tierRange({ min: Number(a), max: Number(z) }); });
+  }
+  const TIER_NOTE = 'Every item in a tier is the same price.';
+
   // Excel-style half-up rounding to a step (step 0/1 = nearest UEC)
   function roundTo(value, step) {
     const s = step > 0 ? step : 1;
@@ -91,22 +122,25 @@
     // With opts.price (the list price) each line shows the band's price instead of its multiplier (Amr, 2026-11-30:
     // buyers should not have to calculate); bandPrices gives the same numbers the app and the pricing image show.
     const prices = opts.price > 0 ? bandPrices(table, opts.price, opts.step) : null;
+    // opts.tiers: quality as tiers ("Rare (7xx)") instead of exact ranges, for listing text buyers read
+    const lab = opts.tiers ? tierLabel : bandLabel, rng = opts.tiers ? tierRange : bandRange, word = opts.tiers ? 'tier' : 'band';
     // opts.bandStats(band) returns one line per changed stat; each band then gets its own block (price line, "- stat"
     // lines, blank line) so long crafted descriptions stay readable (Amr, 2026-11-30: "good spacing for readability").
     const blocks = table.bands.map(function (b, i) {
       const v = b.negotiable ? 'negotiable' : prices ? fmtPrice(prices[i]) + ' ' + (opts.currency || 'aUEC') : 'x' + fmtMult(b.mult);
       if (opts.bandStats) {
         const st = opts.bandStats(b) || [];
-        return [bandLabel(b) + ': ' + v].concat(st.map(function (t) { return '- ' + t; })).join('\n');
+        return [lab(b) + ': ' + v].concat(st.map(function (t) { return '- ' + t; })).join('\n');
       }
       const extra = opts.bandExtra ? opts.bandExtra(b) : '';
-      return bandLabel(b) + ': ' + v + (extra ? ' (' + extra + ')' : '');
+      return lab(b) + ': ' + v + (extra ? ' (' + extra + ')' : '');
     });
     const refName = ref.label ? '' : bandName(ref);
-    const refText = refName ? refName + ', ' + bandRange(ref) : 'quality ' + bandLabel(ref);
-    const head = prices ? 'Price by quality band (listed price is for ' + refText + '):'
-      : 'Listed price is for ' + refText + '. Multiply it by your ' + noun + "'s quality band:";
+    const refText = refName ? refName + ', ' + rng(ref) : 'quality ' + lab(ref);
+    const head = prices ? 'Price by quality ' + word + ' (listed price is for ' + refText + '):'
+      : 'Listed price is for ' + refText + '. Multiply it by your ' + noun + "'s quality " + word + ':';
     let text = head + '\n\n' + blocks.join(opts.bandStats ? '\n\n' : '\n');
+    if (opts.tiers) text += '\n\n' + TIER_NOTE;
     const note = (opts.bandStats || opts.bandExtra) && opts.bandNote ? opts.bandNote : '';
     const tail = [note, opts.rule].filter(Boolean).join('\n');
     if (tail) text += '\n\n' + tail;
@@ -361,6 +395,13 @@
   /** Quality written in listing text: "Q860", "860Q", "760quality", "Q 963"; a range like "Q500-599" gives its midpoint. */
   function parseQuality(text) {
     const s = String(text || '');
+    // tiers as this app writes them since v1.9.43: "Q5xx" -> 550, "Q90x-94x" -> 925, "Q95x+" -> 975
+    let t = /\bq\s?(\d)(\d)?x(x)?(?:-(\d)(\d)?x(x)?|(\+))?/i.exec(s);
+    if (t) {
+      const lo = t[3] || !t[2] ? Number(t[1]) * 100 : Number(t[1] + t[2]) * 10;
+      const hi = t[7] ? 1000 : t[4] ? (t[6] || !t[5] ? Number(t[4]) * 100 + 99 : Number(t[4] + t[5]) * 10 + 9) : t[3] || !t[2] ? lo + 99 : lo + 9;
+      if (hi >= lo && hi <= 1000) return Math.round((lo + hi) / 2);
+    }
     let m = /\bq\s?(\d{3,4})\s?-\s?(\d{3,4})\b/i.exec(s);
     if (m) { const a = Number(m[1]), b = Number(m[2]); return b >= a && b <= 1000 ? Math.round((a + b) / 2) : null; }
     m = /\bq\s?(\d{3,4})\b/i.exec(s) || /\b(\d{3,4})\s?(?:q|qual|quality)\b/i.exec(s);
@@ -456,7 +497,7 @@
     };
   }
 
-  return { dropLow, LOW_OFF_BELOW, UEX_TIERS, BAND_TIERS, BAND_NAMES, DEFAULT_BAND_NAMES, setBandNames, getBandNames, bandRange, bandName, bandLabel, roundTo, fmtMult, fmtUEC, computeRows, bandPrices, fmtPrice, bandForQuality, buildDescription,
+  return { dropLow, LOW_OFF_BELOW, UEX_TIERS, BAND_TIERS, BAND_NAMES, DEFAULT_BAND_NAMES, setBandNames, getBandNames, bandRange, bandName, bandLabel, tierRange, tierLabel, tierText, TIER_NOTE, roundTo, fmtMult, fmtUEC, computeRows, bandPrices, fmtPrice, bandForQuality, buildDescription,
     buildPriceListText, linearMultipliers, geometricMultipliers, fitMultipliers, tidyMultiplier, startAt, relist, startAtPrice, median, mean, center, FIT_STATS, FIB_STARTS, fibonacciMultipliers, markupPrices, setBandPrices,
     STD_BANDS, STD_REF, parseQuality, averagesToObs, priorCurve, isotonic, marketTable };
 });

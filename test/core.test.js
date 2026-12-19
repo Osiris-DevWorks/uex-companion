@@ -79,7 +79,7 @@ test('title sanitising and quality tag', () => {
   assert.equal(listing.sanitizeTitle('Novian (Q500-599)! ★ x'), 'Novian Q500-599 x');
   const l = listing.newListing({ title: 'Novian Crossbow', tableKey: 'crossbow' });
   const t = listing.buildTitle(l);
-  assert.match(t, /Novian Crossbow - Q500-599 price/);
+  assert.match(t, /Novian Crossbow - Q5xx price/);
   assert.ok(t.length <= 140);
 });
 
@@ -301,8 +301,8 @@ test('backfill: a UEX listing becomes a live local listing with the same default
   // suffix stripped on import and appended once again; description generated from the preset table
   assert.equal(l.title, 'NDB-30'); assert.equal(l.label, 'NDB-30');
   assert.equal(l.titleQuality, true); assert.equal(l.autoDescription, true);
-  assert.equal(listing.buildTitle(l), row.title);
-  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Price by quality band \(listed price is for quality 500-599\):\n\n500-599: 350,000 aUEC\n600-699: /); // 0-499 is off by default (Amr 2026-12-10)
+  assert.equal(listing.buildTitle(l), 'NDB-30 - Q5xx price - band prices in description', 'posted exact range becomes a tier');
+  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Price by quality tier \(listed price is for quality 5xx\):\n\n5xx: 350,000 aUEC\n6xx: /); // 0-499 is off by default (Amr 2026-12-10)
   assert.equal(l.descriptionManual, 'Old text', 'posted text kept for listings without a table');
   assert.ok(listing.buildDescription(l).endsWith('\n\n' + listing.STORE_FOOTER), 'plus the store footer');
   assert.deepEqual(listing.remotePhotos(row), ['https://uexcorp.space/img/a.jpg']);
@@ -462,7 +462,7 @@ test('repost: a duplicate of a DIFFERENT listing is not deleted; a failed post a
 
 test('quality suffix: never appended twice; earlier imports are switched to the defaults once', () => {
   const l = listing.newListing({ tableKey: 'ndb30', title: 'Helmet - Q500-599 price - band prices in description' });
-  assert.equal(listing.buildTitle(l), 'Helmet - Q500-599 price - band prices in description');
+  assert.equal(listing.buildTitle(l), 'Helmet - Q5xx price - band prices in description', 'old exact ranges become tiers');
   assert.equal(listing.stripQualitySuffix('Bow - Q980+ price - multipliers in description'), 'Bow');
   // an import from before: both flags off, suffix inside the title
   const old = { label: 'Big Bite - Q500-599 price - band prices in description', title: 'Big Bite - Q500-599 price - band prices in description',
@@ -481,8 +481,8 @@ test('quality suffix stays whole within 140 characters: the item text is shorten
   const long = 'Tailwind Complete Set - 8 Craftable Helmets Dominion Helmet Suit Made to Order a la carte available and more words here';
   const t = listing.buildTitle(listing.newListing({ tableKey: 'ndb30', title: long }));
   assert.ok(t.length <= 140, t.length);
-  assert.ok(t.endsWith(' - Q500-599 price - band prices in description'), t);
-  assert.ok(long.startsWith(t.replace(/ - Q500-599 price - band prices in description$/, '')), 'cut at a word boundary');
+  assert.ok(t.endsWith(' - Q5xx price - band prices in description'), t);
+  assert.ok(long.startsWith(t.replace(/ - Q5xx price - band prices in description$/, '')), 'cut at a word boundary');
 });
 
 test('client: lookups retry transient UEX/Cloudflare failures; writes never retry', async () => {
@@ -591,9 +591,9 @@ test('crafting: listing description puts the bonuses on each band line', () => {
   l.craft = crafting.fromBlueprint(NDB_BP);
   const d = listing.buildDescription(l, { storeFooter: '' });
   // each band is its own block: price line, one "- stat" line per stat, blank line (Amr, 2026-11-30: readability)
-  assert.match(d, /\n\n500-599: x1\n- Integrity: 0 to \+2%\n- Impact Force: 0 to \+2% \(Electronics 0 to \+1%, Radiator 0 to \+1%\)\n\n600-699: /);
+  assert.match(d, /\n\n5xx: x1\n- Integrity: 0 to \+2%\n- Impact Force: 0 to \+2% \(Electronics 0 to \+1%, Radiator 0 to \+1%\)\n\n6xx: /);
   assert.match(d, /\n\nStats: change from base across the band/);
-  assert.equal(d.split('\n').filter((x) => /^\d/.test(x)).length, plain.split('\n').filter((x) => /^\d/.test(x)).length, 'same band lines');
+  assert.equal(d.split('\n').filter((x) => /^(\d|Below)/.test(x)).length, plain.split('\n').filter((x) => /^(\d|Below)/.test(x)).length, 'same band lines');
   l.craft = { id: 1, name: 'x', effects: [] };
   assert.equal(listing.buildDescription(l, { storeFooter: '' }), plain, 'a blueprint without effects adds nothing');
   assert.equal(listing.normalize({ images: [] }).craft, null);
@@ -611,8 +611,8 @@ test('startAt: a table can start at 600-699 when 5xx sells in in-game stores', (
   assert.equal(pricing.startAt(presets.tables.ndb30, 960), null, 'negotiable band cannot be listed');
   assert.equal(pricing.startAt(presets.tables.ndb30, 2000), null);
   const l = listing.newListing({ title: 'NDB-30', table: t });
-  assert.match(listing.buildTitle(l), / - Q600-699 price - band prices in description$/);
-  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Listed price is for quality 600-699\. .*\n\n600-699: x1\n700-799: x1\.8\n/);
+  assert.match(listing.buildTitle(l), / - Q6xx price - band prices in description$/);
+  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Listed price is for quality 6xx\. .*\n\n6xx: x1\n7xx: x1\.8\n/);
 });
 
 test('live signatures: posts remember what went live, so bulk replace can find changed listings', () => {
@@ -862,15 +862,15 @@ test('band names: rarity and letter tiers next to the range, in labels, titles a
     assert.equal(pricing.bandLabel({ min: 700, max: 799, label: 'Mine' }), 'Mine', 'custom labels win');
     const l = listing.newListing({ tableKey: 'ndb30', title: 'NDB-30 Repeater' });
     const t = listing.buildTitle(l);
-    assert.match(t, / - Common Q500-599 price - band prices in description$/);
+    assert.match(t, / - Common Q5xx price - band prices in description$/);
     assert.equal(listing.buildTitle(Object.assign({}, l, { title: t })), t, 'never appended twice');
     const d = listing.buildDescription(l, { storeFooter: '' });
-    assert.match(d, /^Listed price is for Common, 500-599\./);
-    assert.match(d, /\nRare \(700-799\): x/);
+    assert.match(d, /^Listed price is for Common, 5xx\./);
+    assert.match(d, /\nRare \(7xx\): x/);
     pricing.setBandNames('letters');
     assert.equal(pricing.bandLabel({ min: 500, max: 599 }), 'Standard (500-599)');
     assert.equal(pricing.bandLabel({ min: 800, max: 899 }), 'Tier A (800-899)');
-    assert.match(listing.buildTitle(l), / - Standard Q500-599 price/);
+    assert.match(listing.buildTitle(l), / - Standard Q5xx price/);
     assert.equal(listing.stripQualitySuffix('X - Tier S+ Q950-1000 price - multipliers in description'), 'X');
     pricing.setBandNames('bogus');
     assert.equal(pricing.getBandNames(), pricing.DEFAULT_BAND_NAMES);
@@ -909,9 +909,9 @@ test('band prices: description and pricing image show each band\'s price, not it
   const l = listing.newListing({ title: 'Snowblind', table: tbl, price: 1234000 });
   assert.equal(l.priceStep, 50000);
   const d = listing.buildDescription(l, { storeFooter: '' });
-  assert.match(d, /^Price by quality band \(listed price is for quality 600-699\):\n\n500-599: 1,000,000 aUEC\n600-699: 1,234,000 aUEC\n700-799: 1,900,000 aUEC\n950-1000: negotiable\n/);
+  assert.match(d, /^Price by quality tier \(listed price is for quality 6xx\):\n\n5xx: 1,000,000 aUEC\n6xx: 1,234,000 aUEC\n7xx: 1,900,000 aUEC\n95x\+: negotiable\n\nEvery item in a tier is the same price\./);
   assert.ok(d.indexOf('x1') < 0, 'no multipliers');
-  assert.match(listing.buildTitle(l), / - Q600-699 price - band prices in description$/);
+  assert.match(listing.buildTitle(l), / - Q6xx price - band prices in description$/);
   assert.equal(listing.stripQualitySuffix('X - Uncommon Q600-699 price - band prices in description'), 'X');
   // the app's band rows agree with the description (listed band = list price, not rounded)
   assert.deepEqual(pricing.computeRows(tbl, 1234000, 50000).map((r) => r.price), [1000000, 1234000, 1900000, null]);
@@ -919,7 +919,7 @@ test('band prices: description and pricing image show each band\'s price, not it
   assert.deepEqual(img.header, ['Quality band', 'Price (aUEC)']);
   assert.deepEqual(img.rows.map((r) => r[1]), ['1,000,000', '1,234,000', '1,900,000', 'Negotiable']);
   // no list price yet: multipliers as before
-  assert.match(listing.buildDescription(listing.newListing({ table: tbl, price: 0 }), { storeFooter: '' }), /\n600-699: x1\n/);
+  assert.match(listing.buildDescription(listing.newListing({ table: tbl, price: 0 }), { storeFooter: '' }), /\n6xx: x1\n/);
   assert.equal(listing.normalize({ images: [], descriptionFooter: 'Multipliers are based on current UEX marketplace trends.' }).descriptionFooter, listing.DEFAULT_FOOTER);
 });
 
@@ -1099,4 +1099,26 @@ test('new listings start on Match market prices; existing and loaded listings ke
   assert.deepEqual(old.pricing, { method: 'manual' });
   const plain = listing.newListing(); listing.normalize(plain);
   assert.equal(plain.pricing, undefined);
+});
+
+test('tiers: listings show quality as 5xx, 6xx… instead of exact ranges; the app keeps exact numbers (Amr, 2026-12-19)', () => {
+  const r = (min, max) => pricing.tierRange({ min, max });
+  assert.equal(r(500, 599), '5xx'); assert.equal(r(500, 699), '5xx-6xx'); assert.equal(r(800, 1000), '8xx-9xx');
+  assert.equal(r(900, 949), '90x-94x'); assert.equal(r(950, 1000), '95x+'); assert.equal(r(0, 499), 'Below 5xx');
+  assert.equal(r(612, 655), '612-655', 'ranges off the tens keep their numbers');
+  assert.equal(pricing.tierLabel({ min: 700, max: 799 }, 'rarity'), 'Rare (7xx)');
+  assert.equal(pricing.tierLabel({ min: 950, max: 1000 }, 'rarity'), 'Mythic (95x+)');
+  assert.equal(pricing.tierLabel({ min: 700, max: 799, label: 'Mine' }), 'Mine');
+  assert.equal(pricing.bandLabel({ min: 700, max: 799 }, 'rarity'), 'Rare (700-799)', 'the app still shows exact ranges');
+  assert.equal(pricing.tierText('Legendary (900-949)'), 'Legendary (90x-94x)', 'stored order-line labels for the invoice');
+  // titles: tiers round-trip through the quality suffix, also the '+' that sanitizeTitle drops
+  assert.equal(listing.stripQualitySuffix('X - Legendary Q90x-94x price - band prices in description'), 'X');
+  assert.equal(listing.stripQualitySuffix('X - Mythic Q95x price - band prices in description'), 'X');
+  assert.equal(listing.stripQualitySuffix('X - Q5xx price - band prices in description'), 'X');
+  // market scans read tiers too
+  assert.equal(pricing.parseQuality('FS-9 Q5xx'), 550); assert.equal(pricing.parseQuality('Q90x-94x'), 925);
+  assert.equal(pricing.parseQuality('Q95x+'), 975); assert.equal(pricing.parseQuality('Q860'), 860);
+  // pricing image
+  const tbl = { name: 't', refBand: 0, bands: [{ min: 500, max: 599, mult: 1 }, { min: 900, max: 949, mult: 2 }] };
+  assert.deepEqual(compose.pricingRows(tbl, { label: (b) => pricing.tierLabel(b, 'rarity') }).rows.map((x) => x[0]), ['Common (5xx)', 'Legendary (90x-94x)']);
 });
