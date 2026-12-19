@@ -169,7 +169,7 @@ button.b.chip { opacity: .55; padding: 1px 7px; } button.b.chip.on { opacity: 1;
 .order select { width: auto; max-width: 260px; }
 .order input.qty { width: 64px; } .order input.price { width: 120px; }
 .ordertbl { width: 100%; border-collapse: collapse; margin: 8px 0; } .ordertbl th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; }
-.ordertbl td, .ordertbl th { padding: 3px 6px 3px 0; } .ordertbl td.num { text-align: right; }
+.ordertbl td, .ordertbl th { padding: 3px 6px 3px 0; } .ordertbl td.num, .ordertbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ordersum { text-align: right; } .ordersum .total { font-weight: 700; font-size: 15px; }
 .hidesel { width: auto; }
 .order .pickwrap { position: relative; flex: 1 1 260px; min-width: 220px; }
@@ -229,6 +229,7 @@ input.stocknum { width: 72px; }
 .reqcols { flex-wrap: wrap; gap: 12px; padding: 6px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
 .reqcols label.chk { gap: 4px; }
 .reqtable th.num { text-align: right; }
-.reqtable tr.reqtotal td { border-top: 1px solid var(--line); font-weight: 600; padding-top: 6px; }
+.reqtable tr.reqtotal td, .ordermats tr.reqtotal td { border-top: 1px solid var(--line); font-weight: 600; padding-top: 6px; }
 label.chk.reqdeal { align-items: flex-start; padding: 3px 0; }
 .bad-text { color: var(--bad); }
+.ordermats .ordertbl td.num, .ordermats .ordertbl th.num { white-space: nowrap; padding-right: 12px; }

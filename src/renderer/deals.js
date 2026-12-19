@@ -673,13 +673,32 @@
           matsEl.textContent = '';
           matsEl.appendChild(h('h3', { text: 'Materials needed' }));
           if (rows.length) {
-            matsEl.appendChild(h('table', { class: 'ordertbl' },
-              h('tr', {}, ['Material', 'Quality', 'Amount', 'For'].map(function (t) { return h('th', { text: t }); })),
-              rows.map(function (r) {
-                return h('tr', {}, h('td', { text: r.material }), h('td', { text: r.q > 0 ? 'Q' + r.q + '+' : 'any' }),
-                  h('td', { class: 'num', text: fmtAmount(r.quantity, r.unit) }), h('td', { class: 'small muted', text: r.items.join(', ') }));
-              })));
-            matsEl.appendChild(h('div', { class: 'small muted', text: 'Every material at the lowest quality of the line’s band, the same assumption the app’s band stats and costs use.' }));
+            const tblEl = h('div');
+            const paintMats = function (prices) {
+              const c = D.matCosts(rows, prices || {});
+              const costTd = function (r, k) {
+                if (!prices) return h('td', { class: 'num muted', text: '…' });
+                if (r[k] == null) return h('td', { class: 'num small muted', text: 'no price', title: r.price && r.price.none ? r.price.none : 'No usable UEX listings' });
+                const p = r.price, per = fmtAmount(1, r.unit).replace(/^1 /, '');
+                return h('td', { class: 'num', text: ui.fmt(r[k]), title: ui.fmt(Math.round(p[k === 'minCost' ? 'min' : k === 'maxCost' ? 'max' : 'avg'])) + ' aUEC per ' + per + ' · ' +
+                  p.asks + ' ask(s), ' + p.sold + ' sold out, ' + p.bids + ' buy order(s) · ' + p.note + (p.dropped ? ' · ' + p.dropped + ' outlier(s) left out' : '') });
+              };
+              tblEl.textContent = '';
+              tblEl.appendChild(h('table', { class: 'ordertbl' },
+                h('tr', {}, [['Material'], ['Quality'], ['Amount', 'num'], ['Min cost', 'num'], ['Avg cost', 'num'], ['Max cost', 'num'], ['For']].map(function (t) { return h('th', { text: t[0], class: t[1] || '' }); })),
+                c.rows.map(function (r) {
+                  return h('tr', {}, h('td', { text: r.material }), h('td', { text: r.q > 0 ? 'Q' + r.q + '+' : 'any' }),
+                    h('td', { class: 'num', text: fmtAmount(r.quantity, r.unit) }), costTd(r, 'minCost'), costTd(r, 'avgCost'), costTd(r, 'maxCost'),
+                    h('td', { class: 'small muted', text: r.items.join(', ') }));
+                }),
+                prices && c.rows.some(function (r) { return r.avgCost != null; }) ? h('tr', { class: 'reqtotal' }, h('td', { text: 'Cost to create', colspan: 3 }),
+                  h('td', { class: 'num', text: ui.fmt(c.total.min) }), h('td', { class: 'num', text: ui.fmt(c.total.avg) }), h('td', { class: 'num', text: ui.fmt(c.total.max) }),
+                  h('td', { class: 'small muted', text: 'aUEC' + (c.total.complete ? '' : ' · rows without a price are not in the total') })) : null));
+            };
+            paintMats(null);
+            matsEl.appendChild(tblEl);
+            matsEl.appendChild(h('div', { class: 'small muted', text: 'Every material at the lowest quality of the line’s band, the same assumption the app’s band stats and costs use. Costs come from other players’ UEX listings (asks and sold-outs, buy orders only when nothing else) at that quality up to 99 above, interpolated between lower and higher listings when none; listings over 30 days old, priced 0 or 1, naming several qualities or far off the rest are left out. Hover a cost for its basis.' }));
+            marketPrices(rows).then(function (prices) { if (run === matsRun) paintMats(prices); });
           }
           const notes = [];
           o.lines.forEach(function (x, i) {
@@ -711,6 +730,35 @@
     body.appendChild(h('p', { class: 'small muted', text: (c.via ? 'Using the ' + c.via + ' blueprint from its listing. ' : '') +
       'Every material at Q' + lineQ(x) + '+ (the lowest quality of the line’s band). Negotiate opens the listing on UEX: UEX’s API has no way to start a deal, so you press Negotiate there.' }));
     await offersFor(body, need);
+  }
+  /** The UEX catalog item for a material name, loading the Commodities category once if the catalog lacks it. */
+  let commoditiesLoad = null;
+  async function materialCatalogItem(name) {
+    const base = (S.catalog && S.catalog.items) || [];
+    let item = D.materialItem(name, base);
+    if (item || !bridge.catalogItemsFor || base.some(function (i) { return Number(i.id_category) === 36; })) return item;
+    if (!commoditiesLoad) commoditiesLoad = bridge.catalogItemsFor({ idCategory: 36 }).then(function (r) { return r.ok ? r.data : []; }, function () { return []; });
+    return D.materialItem(name, base.concat(await commoditiesLoad));
+  }
+  /** Cost-to-craft prices for Materials needed rows: { matKey(row): D.matPrice(...) }. Each material's UEX listings
+   *  are read once per 10 minutes (one call per material, through main's rate limiter). */
+  const matListCache = {};
+  async function marketPrices(rows) {
+    const out = {};
+    for (const r of rows) {
+      const k = D.matKey(r);
+      if (out[k]) continue;
+      const item = await materialCatalogItem(r.material);
+      if (!item) { out[k] = { none: 'not in the UEX catalog' }; continue; }
+      let c = matListCache[item.id];
+      if (!c || Date.now() - c.at > 600000) {
+        c = matListCache[item.id] = { at: Date.now(), p: bridge.materialPrices ? bridge.materialPrices({ idItem: item.id }) : Promise.resolve({ ok: false, error: 'not available' }) };
+      }
+      const res = await c.p;
+      if (!res.ok) { delete matListCache[item.id]; out[k] = { none: 'could not read UEX listings: ' + res.error }; continue; }
+      out[k] = D.matPrice(res.data, r.q, r.unit);
+    }
+    return out;
   }
   /** Other sellers' UEX listings for each needed material ({ material, quantity, unit, q }), appended to `body`. */
   async function offersFor(body, need) {

@@ -39,6 +39,9 @@
       { id: 501, slug: 'titanium-959q-x1', title: 'Titanium (959Q)', seller: 'Miner One', price: 10000000, currency: 'UEC', unit: 'scu', location: 'Area18', quality: 959, inStock: 3, added: Date.now() - 86400000 },
       { id: 502, slug: 'titanium-cheap-x2', title: 'Titanium 420q', seller: 'Miner Two', price: 900000, currency: 'UEC', unit: 'scu', location: '', quality: 420, inStock: null, added: Date.now() - 3 * 86400000 },
       { id: 503, slug: 'titanium-noq-x3', title: 'Titanium bulk', seller: 'Miner Three', price: 400000, currency: 'UEC', unit: 'scu', location: 'Lorville', quality: 0, inStock: null, added: Date.now() - 5 * 86400000 }]),
+    materialPrices: (a) => { const now = Date.now(), day = 86400000, r = (id, op, q, price, unit, extra) => Object.assign({ id: id, slug: 'mat-' + id, title: 'Material Q' + q, op: op, soldOut: false, price: price, currency: 'UEC', unit: unit || 'scu', quality: q, updated: now - day }, extra || {});
+      return ok([r(1, 'sell', 520, 9000), r(2, 'sell', 560, 11000), r(3, 'sell', 590, 12500, '', { soldOut: true }), r(4, 'buy', 540, 7000), r(5, 'sell', 650, 16000), r(6, 'sell', 830, 40000), r(7, 'sell', 880, 52000),
+        r(8, 'sell', 960, 150000), r(9, 'sell', 540, 1), r(10, 'sell', 600, 400000, '', { updated: now - 60 * day }), r(11, 'sell', 0, 8000), r(12, 'sell', 700, 30, 'cscu')]); },
     sendDealMessage: (a) => { rec('sendDealMessage', a); return ok({ id_message: 999 }); },
     commodityPrices: () => ok({ at: Date.now(), prices: { Titanium: 8144, Gold: 28742, Lindinium: 47443, Stileron: 137414, Quantainium: 148919, Tungsten: 10342, Aslarite: 5100, Iron: 380 } }),
     downloadImage: () => err('mock: no downloads'),

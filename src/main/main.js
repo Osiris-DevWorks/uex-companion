@@ -310,6 +310,21 @@ function register() {
     });
   });
 
+  // Every other player's listing of one material, sell (active and sold out) and buy, for the cost-to-craft range
+  // in an order's Materials needed (core deals.matPrice; Amr 2026-12-19). a = { idItem }. Your own listings left out.
+  handle('market:materialPrices', async (a) => {
+    const c = lookups();
+    const rows = await c.listings({ id_item: a.idItem });
+    const me = await myUsername(c).catch(() => '');
+    return (Array.isArray(rows) ? rows : []).filter((r) => !(me && r.user_username === me)).map((r) => {
+      const q = Number(r.quality);
+      return { id: Number(r.id), slug: String(r.slug || ''), title: String(r.title || ''), op: String(r.operation || 'sell'),
+        soldOut: Number(r.is_sold_out) === 1, price: Number(r.price) || 0, currency: String(r.currency || 'UEC'), unit: String(r.unit || ''),
+        quality: q > 1 ? q : pricingLib.parseQuality(r.title) || pricingLib.parseQuality(r.description) || 0,
+        updated: (Number(r.date_modified) || Number(r.date_added) || 0) * 1000 };
+    });
+  });
+
   // Tier averages from UEX (one record per item + quality tier), as observations. a = { idItem } or { idCategory }.
   handle('market:averages', async (a) => {
     const params = Object.assign(a.idCategory ? { id_category: a.idCategory } : { id_item: a.idItem }, { operation: 'sell', currency: 'UEC' });

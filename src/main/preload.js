@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('bridge', {
   tierPrices: call('market:tierPrices'),
   marketStats: call('market:stats'),
   materialListings: call('market:materialListings'),
+  materialPrices: call('market:materialPrices'),
   craftSearch: call('craft:search'),
   craftBlueprint: call('craft:blueprint'),
   scanBlueprints: call('blueprints:scan'),

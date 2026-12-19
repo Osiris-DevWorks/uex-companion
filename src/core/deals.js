@@ -210,6 +210,87 @@
     }).sort(function (a, b) { return (b.meets - a.meets) || a.price - b.price; });
   }
 
+  // ---- Cost to craft from the player market (Amr 2026-12-19; his UEX pricing guide): per material, other players'
+  // UEX listings near the quality needed give a min / average / max price, and amount x price is the cost range.
+  // Asks (active sell) and sold-outs (the nearest thing to a sale price) make the range; buy orders (the low side)
+  // are used only when there is nothing else. Left out: prices of 0 (negotiable) or 1 (trade offers), other
+  // currencies, units that can't be converted, titles naming several qualities, listings older than maxAgeDays,
+  // and outliers (over 4x off the median). Quality: listings at the quality needed up to 99 above it; with none,
+  // the price is interpolated on a log scale between the nearest lower and higher listings; with only higher ones
+  // those are used (may overstate); with only lower ones there is no price.
+  const DAY_MS = 86400000;
+  /** Price multiplier to the blueprint's unit ('scu' or 'unit') from a listing's unit, or null when it can't be pinned. */
+  function unitFactor(listingUnit, needUnit) {
+    const u = String(listingUnit || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (needUnit === 'unit') return u === 'unit' || u === 'un' || u === 'units' || u === 'piece' || u === 'pc' ? 1 : null;
+    if (u === 'scu') return 1;
+    if (u === 'cscu') return 100;
+    if (u === 'mscu') return 1000;
+    return null;
+  }
+  const multiQuality = function (t) { return (String(t || '').match(/\bq\s?\d{3,4}\b|\b\d{3,4}\s?q\b/gi) || []).length > 1 && !/\bq\s?\d{3,4}\s?-\s?\d{3,4}\b/i.test(t); };
+  const med = function (a) { const s = a.slice().sort(function (x, y) { return x - y; }), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
+  function stats(list) {
+    if (!list.length) return null;
+    let use = list;
+    if (list.length >= 3) { const m = med(list.map(function (o) { return o.p; })); use = list.filter(function (o) { return o.p >= m / 4 && o.p <= m * 4; }); }
+    const ps = use.map(function (o) { return o.p; });
+    return { min: Math.min.apply(null, ps), max: Math.max.apply(null, ps), avg: ps.reduce(function (s, p) { return s + p; }, 0) / ps.length, median: med(ps),
+      q: use.reduce(function (s, o) { return s + o.q; }, 0) / use.length, asks: use.filter(function (o) { return o.kind === 'ask'; }).length,
+      sold: use.filter(function (o) { return o.kind === 'sold'; }).length, bids: use.filter(function (o) { return o.kind === 'bid'; }).length, dropped: list.length - use.length };
+  }
+  /** rows from market:materialPrices -> { min, avg, max, median, n, asks, sold, bids, basis, note } per unit of `unit`
+   *  at quality q (0 = any), or { none: reason }. opts = { now, maxAgeDays (30) }. */
+  function matPrice(rows, q, unit, opts) {
+    const o = opts || {}, now = o.now || Date.now(), maxAge = (o.maxAgeDays == null ? 30 : o.maxAgeDays) * DAY_MS, need = Number(q) || 0;
+    const all = [];
+    (rows || []).forEach(function (r) {
+      if (!(r.price > 1) || (r.currency && r.currency !== 'UEC') || multiQuality(r.title)) return;
+      if (r.updated && now - r.updated > maxAge) return;
+      const f = unitFactor(r.unit, unit); if (f == null) return;
+      all.push({ p: r.price * f, q: Number(r.quality) || 0, kind: r.op === 'buy' ? 'bid' : r.soldOut ? 'sold' : 'ask' });
+    });
+    if (!all.length) return { none: 'no usable UEX listings' };
+    const sell = all.filter(function (x) { return x.kind !== 'bid'; });
+    const pool = sell.length ? sell : all, bidsOnly = !sell.length;
+    const out = function (s, basis, note) { return Object.assign(s, { n: s.asks + s.sold + s.bids, basis: basis, note: (bidsOnly ? 'buy orders only (low side). ' : '') + (note || '') }); };
+    if (need <= 0) return out(stats(pool), 'direct', 'any quality');
+    const rated = pool.filter(function (x) { return x.q > 0; });
+    const at = rated.filter(function (x) { return x.q >= need && x.q < need + 100; });
+    if (at.length) return out(stats(at), 'direct', 'listings at Q' + need + '-' + (need + 99));
+    const above = rated.filter(function (x) { return x.q >= need + 100; }), below = rated.filter(function (x) { return x.q < need; });
+    const near = function (list, up) {
+      if (!list.length) return [];
+      const qs = list.map(function (x) { return x.q; }), edge = up ? Math.min.apply(null, qs) : Math.max.apply(null, qs);
+      return list.filter(function (x) { return up ? x.q < edge + 100 : x.q > edge - 100; });
+    };
+    const A = stats(near(above, true)), B = stats(near(below, false));
+    if (A && B && A.q > B.q) {
+      const t = (need - B.q) / (A.q - B.q), lerp = function (a, b) { return Math.exp(Math.log(a) + t * (Math.log(b) - Math.log(a))); };
+      return out({ min: lerp(B.min, A.min), max: lerp(B.max, A.max), avg: lerp(B.avg, A.avg), median: lerp(B.median, A.median), q: need,
+        asks: A.asks + B.asks, sold: A.sold + B.sold, bids: A.bids + B.bids, dropped: A.dropped + B.dropped },
+      'interpolated', 'interpolated between Q' + Math.round(B.q) + ' and Q' + Math.round(A.q) + ' listings');
+    }
+    if (A) return out(A, 'above', 'only higher quality listed (around Q' + Math.round(A.q) + '), may overstate');
+    if (B) return { none: 'only lower quality listed (best Q' + Math.round(Math.max.apply(null, below.map(function (x) { return x.q; }))) + ')' };
+    return { none: 'no listing states its quality' };
+  }
+  /** Key of a Materials needed row in the prices map: material, quality and unit. */
+  const matKey = function (r) { return r.material + '|' + (Number(r.q) || 0) + '|' + (r.unit || 'scu'); };
+  /** Materials needed rows + { matKey(row): matPrice result } -> rows with minCost/avgCost/maxCost (null when no price)
+   *  and totals { min, avg, max, complete }. */
+  function matCosts(rows, prices) {
+    const tot = { min: 0, avg: 0, max: 0, complete: true };
+    const out = (rows || []).map(function (r) {
+      const p = prices && prices[matKey(r)];
+      if (!p || p.none || !(r.quantity > 0)) { tot.complete = false; return Object.assign({}, r, { price: p || null, minCost: null, avgCost: null, maxCost: null }); }
+      const c = { minCost: Math.round(r.quantity * p.min), avgCost: Math.round(r.quantity * p.avg), maxCost: Math.round(r.quantity * p.max) };
+      tot.min += c.minCost; tot.avg += c.avgCost; tot.max += c.maxCost;
+      return Object.assign({}, r, { price: p }, c);
+    });
+    return { rows: out, total: tot };
+  }
+
   // ---- Requisition list (Amr 2026-12-11): every material needed to craft the orders of all open deals that have one
   // (an order = at least one line in the deal's Order card). Rows come from crafting.orderMaterials; these helpers add
   // the cost estimate and turn the rows into the shown and exported table, limited to the columns the user ticked.
@@ -269,5 +350,5 @@
   /** Tab-separated text of reqExport, for Copy (pastes into a spreadsheet as columns). */
   function reqText(grid) { return grid.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n'); }
 
-  return { REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
+  return { matPrice, matCosts, matKey, unitFactor, REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
 });
