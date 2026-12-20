@@ -1,6 +1,6 @@
 {
   "name": "uex-companion",
-  "version": "1.9.44",
+  "version": "1.9.45",
   "description": "UEX Companion: desktop app for pricing, posting and tracking UEX marketplace listings with quality-band pricing tables",
   "main": "src/main/main.js",
   "author": "Osiris DevWorks, LLC",

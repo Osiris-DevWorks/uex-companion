@@ -123,6 +123,7 @@
     if (S.creds.token && S.creds.secret) {
       tasks.push(views.syncMine().then(function (r) { synced = r; }, function (e) { errs.push('Your UEX listings: ' + e.message); }));
     }
+    tasks.push(refreshStaleCrafts().then(null, function (e) { errs.push('Blueprints: ' + e.message); }));
     await Promise.all(tasks);
     if (S.listings.filter(function (l) { return UEX.listing.fillCompareItem(l, S.catalog); }).length) S.save();
     S.dataRefreshedAt = Date.now();
@@ -131,6 +132,24 @@
     if (!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !S.wizard && document.getElementById('modal').classList.contains('hidden')) S.nav(S.view);
     if (errs.length) ui.toast('Some data could not be refreshed: ' + errs.join('; '), 'err');
     else ui.toast('Data refreshed from UEX' + (synced ? ': ' + synced.rows + ' live listing(s)' + (synced.created.length ? ', ' + synced.created.length + ' new imported' : '') : '') + '.', 'ok');
+  }
+  /** Re-reads every listing's blueprint snapshot that is out of date (`crafting.stale`: no slots, no pip ranges, or
+   *  since v1.9.45 no base temperatures), so descriptions posted by Replace on UEX use the current stat maths even
+   *  for listings never opened in the editor. One call per blueprint id; a failed one keeps the old snapshot. */
+  async function refreshStaleCrafts() {
+    const byId = {};
+    S.listings.forEach(function (l) {
+      if (l.craft && l.craft.id != null && UEX.crafting.stale(l.craft)) (byId[l.craft.id] = byId[l.craft.id] || []).push(l);
+    });
+    const ids = Object.keys(byId);
+    if (!ids.length) return;
+    let changed = 0;
+    for (const id of ids) {
+      const r = await bridge.craftBlueprint({ id: Number(id) });
+      if (!(r && r.ok && r.data && r.data.slots && r.data.slots.length && !UEX.crafting.stale(r.data))) continue;
+      byId[id].forEach(function (l) { l.craft = JSON.parse(JSON.stringify(r.data)); changed++; });
+    }
+    if (changed) S.save();
   }
   document.addEventListener('DOMContentLoaded', init);
 })();

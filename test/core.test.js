@@ -521,12 +521,12 @@ test('crafting: bonus ranges per band from blueprint quality effects', () => {
   assert.equal(c.name, 'NDB-30 Repeater'); assert.equal(c.effects.length, 3);
   assert.deepEqual(crafting.stats(c), ['Integrity', 'Impact Force']);
   assert.ok(Math.abs(crafting.bonusAt(c, 'Integrity', 1000) - 0.1) < 1e-9);
-  assert.ok(Math.abs(crafting.bonusAt(c, 'Impact Force', 1000) - (1.05 * 1.05 - 1)) < 1e-9, 'slots multiply');
+  assert.ok(Math.abs(crafting.bonusAt(c, 'Impact Force', 1000) - (0.05 + 0.05)) < 1e-9, 'slot deltas add, as in game');
   assert.ok(Math.abs(crafting.bonusAt(c, 'Integrity', 1500) - 0.1) < 1e-9, 'clamped above quality_max');
   assert.equal(crafting.bandText(c, { min: 500, max: 599 }), 'Integrity 0 to +2%, Impact Force 0 to +2% (Electronics 0 to +1%, Radiator 0 to +1%)');
-  assert.equal(crafting.bandText(c, { min: 0, max: 499 }), 'Integrity -10 to 0%, Impact Force -9.8 to 0% (Electronics -5 to 0%, Radiator -5 to 0%)');
-  assert.equal(crafting.bandText(c, { min: 950, max: 1000 }), 'Integrity +9 to +10%, Impact Force +9.2 to +10.3% (Electronics +4.5 to +5%, Radiator +4.5 to +5%)');
-  assert.equal(crafting.bandText(c, { min: 1000, max: 1000 }), 'Integrity +10%, Impact Force +10.3% (Electronics +5%, Radiator +5%)');
+  assert.equal(crafting.bandText(c, { min: 0, max: 499 }), 'Integrity -10 to 0%, Impact Force -10 to 0% (Electronics -5 to 0%, Radiator -5 to 0%)');
+  assert.equal(crafting.bandText(c, { min: 950, max: 1000 }), 'Integrity +9 to +10%, Impact Force +9 to +10% (Electronics +4.5 to +5%, Radiator +4.5 to +5%)');
+  assert.equal(crafting.bandText(c, { min: 1000, max: 1000 }), 'Integrity +10%, Impact Force +10% (Electronics +5%, Radiator +5%)');
   assert.equal(crafting.bandText(null, { min: 0, max: 1000 }), '');
   // armour temperature effects start at Q500: unchanged stats are left off a band's line
   const armour = { effects: [{ stat: 'Damage Mitigation', qmin: 0, qmax: 1000, atMin: 0.85, atMax: 1.15, type: 'multiplicative' },
@@ -742,8 +742,8 @@ test('valuation: blueprint slots, stat weights and the weighting rule', () => {
 
 test('valuation: bands priced by weighted bonus, fitted to the market table', () => {
   const c = crafting.fromBlueprint(NDB_BP), table = presets.tables.ndb30;
-  // Integrity 0.25 and Impact Force 1: at Q1000, 0.25 * 10% + 1 * 10.25% = 12.75 points
-  assert.ok(Math.abs(valuation.bonusValue(c, 1000) - 12.75) < 1e-9);
+  // Integrity 0.25 and Impact Force 1: at Q1000, 0.25 * 10% + 1 * (5% + 5%) = 12.5 points (slot deltas add)
+  assert.ok(Math.abs(valuation.bonusValue(c, 1000) - 12.5) < 1e-9);
   assert.ok(Math.abs(valuation.bonusValue(c, 500)) < 1e-9);
   const m = valuation.modelTable(table, c, null, null);
   assert.equal(m.fit.points, 4);
@@ -953,8 +953,8 @@ test('crafting: ship guns (Deadbolt V, SCMDB): Frame Integrity x0.9-1.1, Cycler 
   assert.ok(Math.abs(crafting.effectAt(c.effects[0], 750) - 1.05) < 1e-9);
   assert.ok(Math.abs(crafting.effectAt(c.effects[1], 750) - 1.025) < 1e-9);
   assert.ok(Math.abs(crafting.effectAt(c.effects[2], 1000) - 1.05) < 1e-9);
-  assert.equal(crafting.bandText(c, { min: 750, max: 750 }), 'Integrity +5%, Impact Force +5.1% (Cycler +2.5%, Barrel +2.5%)');
-  assert.equal(crafting.bandText(c, { min: 700, max: 799 }), 'Integrity +4 to +6%, Impact Force +4 to +6.1% (Cycler +2 to +3%, Barrel +2 to +3%)');
+  assert.equal(crafting.bandText(c, { min: 750, max: 750 }), 'Integrity +5%, Impact Force +5% (Cycler +2.5%, Barrel +2.5%)');
+  assert.equal(crafting.bandText(c, { min: 700, max: 799 }), 'Integrity +4 to +6%, Impact Force +4 to +6% (Cycler +2 to +3%, Barrel +2 to +3%)');
 });
 
 test('valuation: FPS weapons, where recoil drops as quality rises, still price higher bands above x1', () => {
@@ -1121,4 +1121,25 @@ test('tiers: listings show quality as 5xx, 6xx… instead of exact ranges; the a
   // pricing image
   const tbl = { name: 't', refBand: 0, bands: [{ min: 500, max: 599, mult: 1 }, { min: 900, max: 949, mult: 2 }] };
   assert.deepEqual(compose.pricingRows(tbl, { label: (b) => pricing.tierLabel(b, 'rarity') }).rows.map((x) => x[0]), ['Common (5xx)', 'Legendary (90x-94x)']);
+});
+
+test('crafting: armour temperature limits scale their distance from 21 °C, shown in °C (in game, Tailwind helmet, Q889 Silicon)', () => {
+  const c = crafting.fromBlueprint({ id: 3543, item_stats: { temperature_resistance: { min: -30, max: 60 } }, ingredients: [{ slot: 'SUIT UNDERLAY', options: [{ name: 'Silicon', quantity_scu: 0.03 }],
+    quality_effects: [{ stat: 'Max Temp', quality_min: 0, quality_max: 1000, modifier_at_min: 0.8, modifier_at_max: 1.2, type: 'multiplicative' },
+      { stat: 'Min Temp', quality_min: 0, quality_max: 1000, modifier_at_min: 0.8, modifier_at_max: 1.2, type: 'multiplicative' }] }] });
+  assert.deepEqual(c.base, { 'Max Temp': 60, 'Min Temp': -30 });
+  // the game showed +66.07 °C and -37.94 °C
+  assert.deepEqual(crafting.bandLines(c, { min: 889, max: 889 }, { list: true }), ['Max Temp: +6.1 °C (66.1 °C)', 'Min Temp: -7.9 °C (-37.9 °C)']);
+  assert.equal(crafting.stale(c), false);
+  const old = JSON.parse(JSON.stringify(c)); delete old.base;
+  assert.equal(crafting.stale(old), true, 'snapshots without base temperatures are fetched again');
+});
+
+test('crafting: slot deltas add (in game, Abrade Scraper Module Radius 3.50 -> 4.01 at Case Q970, Wiring Q917, Ocular Q778)', () => {
+  const eff = (stat, a, b, slot) => ({ stat, qmin: 0, qmax: 1000, atMin: a, atMax: b, type: 'multiplicative', slot });
+  const c = { effects: [eff('Radius', 0.95, 1.05, 0), eff('Radius', 0.95, 1.05, 1), eff('Radius', 0.9, 1.1, 2)] };
+  const q = [970, 917, 778];
+  const total = c.effects.reduce((s, e) => s + crafting.effectAt(e, q[e.slot]) - 1, 0);
+  assert.equal((3.5 * (1 + total)).toFixed(2), '4.01');
+  assert.ok(Math.abs(crafting.bonusAt(c, 'Radius', 1000) - 0.2) < 1e-9);
 });
