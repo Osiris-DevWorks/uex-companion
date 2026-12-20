@@ -215,11 +215,11 @@
   // Asks (active sell) and sold-outs (the nearest thing to a sale price) make the range; buy orders (the low side)
   // are used only when there is nothing else. Left out: prices of 0 (negotiable) or 1 (trade offers), other
   // currencies, units that can't be converted, titles naming several qualities, listings older than maxAgeDays,
-  // and outliers (over 4x off the median). Quality: listings in the needed quality's tier (5xx, 6xx, 7xx, 8xx,
-  // 900-949, 950-1000); with none, the price is interpolated on a log scale between the nearest lower and higher
-  // listings, only when both are within NEAR_Q of the need. Higher-tier listings are never used on their own
-  // (Amr 2026-12-19: a 5xx recipe was costed from Q892 Borase and Q858 Tungsten); then there is no price.
-  const DAY_MS = 86400000, NEAR_Q = 150;
+  // and outliers (over 4x off the median). Quality: only listings in the needed quality's tier (5xx, 6xx, 7xx, 8xx,
+  // 900-949, 950-1000); another tier's listings are never used as they are (Amr 2026-12-19: a 5xx recipe was costed
+  // from Q892 Borase and Q858 Tungsten). With none in the tier, the price is estimated from a curve across the
+  // tiers that have listings (see below).
+  const DAY_MS = 86400000;
   /** The quality tier a quality falls in: [lo, hi] (5xx = 500-599; 900-949 and 950-1000 are separate tiers). */
   function qTier(q) { return q >= 950 ? [950, 1000] : q >= 900 ? [900, 949] : [Math.floor(q / 100) * 100, Math.floor(q / 100) * 100 + 99]; }
   /** Price multiplier to the blueprint's unit ('scu' or 'unit') from a listing's unit, or null when it can't be pinned. */
@@ -262,23 +262,38 @@
     const tier = qTier(need), tierName = tier[0] >= 900 ? tier[0] + '-' + tier[1] : String(tier[0]).slice(0, 1) + 'xx';
     const at = rated.filter(function (x) { return x.q >= tier[0] && x.q <= tier[1]; });
     if (at.length) return out(stats(at), 'direct', 'listings at Q' + tier[0] + '-' + tier[1]);
-    const above = rated.filter(function (x) { return x.q > tier[1]; }), below = rated.filter(function (x) { return x.q < tier[0]; });
-    const near = function (list, up) {
-      if (!list.length) return [];
-      const qs = list.map(function (x) { return x.q; }), edge = up ? Math.min.apply(null, qs) : Math.max.apply(null, qs);
-      return list.filter(function (x) { return up ? x.q < edge + 100 : x.q > edge - 100; });
-    };
-    const A = stats(near(above, true)), B = stats(near(below, false));
-    if (A && B && A.q > B.q && A.q - need <= NEAR_Q && need - B.q <= NEAR_Q) {
-      const t = (need - B.q) / (A.q - B.q), lerp = function (a, b) { return Math.exp(Math.log(a) + t * (Math.log(b) - Math.log(a))); };
-      return out({ min: lerp(B.min, A.min), max: lerp(B.max, A.max), avg: lerp(B.avg, A.avg), median: lerp(B.median, A.median), q: need,
-        asks: A.asks + B.asks, sold: A.sold + B.sold, bids: A.bids + B.bids, dropped: A.dropped + B.dropped },
-      'interpolated', 'interpolated between Q' + Math.round(B.q) + ' and Q' + Math.round(A.q) + ' listings');
+    // No listing in the tier (Amr 2026-12-19): a curve through the tiers that have listings. Each listed tier is a
+    // point (its listings' mean quality; its min, average and max price). Between two listed tiers the curve runs
+    // straight in log price from one to the next; outside them it carries on from the nearest listed tier with the
+    // slope of a least-squares line in log price through all of them (weighted by listing count). It is read at
+    // the start of the needed tier. Needs two tiers and prices that rise with quality; otherwise there is no price.
+    const groups = {};
+    rated.forEach(function (x) { const t = qTier(x.q)[0]; (groups[t] = groups[t] || []).push(x); });
+    const pts = Object.keys(groups).map(function (k) { return stats(groups[k]); }).sort(function (x, y) { return x.q - y.q; });
+    const lo = rated.length ? Math.min.apply(null, rated.map(function (x) { return x.q; })) : 0;
+    const hi = rated.length ? Math.max.apply(null, rated.map(function (x) { return x.q; })) : 0;
+    if (pts.length < 2) return { none: 'nothing listed at ' + tierName + (rated.length ? ' and only one tier listed (Q' + lo + (hi > lo ? '-' + hi : '') + '), too little for a curve' : '') };
+    let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    pts.forEach(function (g) { const w = g.asks + g.sold + g.bids; sw += w; sx += w * g.q; sy += w * Math.log(g.avg); });
+    const mx = sx / sw, my = sy / sw;
+    pts.forEach(function (g) { const w = g.asks + g.sold + g.bids; sxx += w * (g.q - mx) * (g.q - mx); sxy += w * (g.q - mx) * (Math.log(g.avg) - my); });
+    const k = sxx > 0 ? sxy / sxx : 0;
+    if (!(k > 0)) return { none: 'nothing listed at ' + tierName + ', and prices across the listed tiers (Q' + lo + '-' + hi + ') do not rise with quality, so no curve' };
+    const x = tier[0], up = pts.filter(function (g) { return g.q > x; })[0], dn = pts.filter(function (g) { return g.q < x; }).pop();
+    let est, how;
+    if (up && dn) {
+      const t = (x - dn.q) / (up.q - dn.q), lerp = function (key) { return Math.exp(Math.log(dn[key]) + t * (Math.log(up[key]) - Math.log(dn[key]))); };
+      est = { min: lerp('min'), avg: lerp('avg'), max: lerp('max') };
+      how = 'between the Q' + Math.round(dn.q) + ' and Q' + Math.round(up.q) + ' tiers';
+    } else {
+      const g = up || dn, f = Math.exp(k * (x - g.q));
+      est = { min: g.min * f, avg: g.avg * f, max: g.max * f };
+      how = 'from the Q' + Math.round(g.q) + ' tier along the curve\u2019s slope';
     }
-    const lo = below.length ? Math.max.apply(null, below.map(function (x) { return x.q; })) : 0;
-    const hi = above.length ? Math.min.apply(null, above.map(function (x) { return x.q; })) : 0;
-    if (lo || hi) return { none: 'nothing listed at ' + tierName + ' (nearest: ' + [lo ? 'Q' + lo : '', hi ? 'Q' + hi : ''].filter(Boolean).join(' and ') + ')' };
-    return { none: 'no listing states its quality' };
+    const sum = function (key) { return pts.reduce(function (s2, g) { return s2 + g[key]; }, 0); };
+    return out(Object.assign(est, { median: est.avg, q: x, asks: sum('asks'), sold: sum('sold'), bids: sum('bids'), dropped: sum('dropped') }), 'curve',
+      'estimated: nothing listed at ' + tierName + ', read off a price curve through ' + pts.length + ' tiers listed at Q' + lo + '-' + hi + ', ' + how +
+      ' (about +' + Math.round((Math.exp(k * 100) - 1) * 100) + '% per 100 quality)');
   }
   /** Key of a Materials needed row in the prices map: material, quality and unit. */
   const matKey = function (r) { return r.material + '|' + (Number(r.q) || 0) + '|' + (r.unit || 'scu'); };

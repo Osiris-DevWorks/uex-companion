@@ -680,7 +680,7 @@
                 if (!prices) return h('td', { class: 'num muted', text: '…' });
                 if (r[k] == null) return h('td', { class: 'num small muted', text: 'no price', title: r.price && r.price.none ? r.price.none : 'No usable UEX listings' });
                 const p = r.price, per = fmtAmount(1, r.unit).replace(/^1 /, '');
-                return h('td', { class: 'num', text: ui.fmt(r[k]), title: ui.fmt(Math.round(p[k === 'minCost' ? 'min' : k === 'maxCost' ? 'max' : 'avg'])) + ' aUEC per ' + per + ' · ' +
+                return h('td', { class: 'num' + (p.basis === 'curve' ? ' muted' : ''), text: (p.basis === 'curve' ? '~' : '') + ui.fmt(r[k]), title: ui.fmt(Math.round(p[k === 'minCost' ? 'min' : k === 'maxCost' ? 'max' : 'avg'])) + ' aUEC per ' + per + ' · ' +
                   p.asks + ' ask(s), ' + p.sold + ' sold out, ' + p.bids + ' buy order(s) · ' + p.note + (p.dropped ? ' · ' + p.dropped + ' outlier(s) left out' : '') });
               };
               tblEl.textContent = '';
@@ -693,11 +693,11 @@
                 }),
                 prices && c.rows.some(function (r) { return r.avgCost != null; }) ? h('tr', { class: 'reqtotal' }, h('td', { text: 'Cost to create', colspan: 3 }),
                   h('td', { class: 'num', text: ui.fmt(c.total.min) }), h('td', { class: 'num', text: ui.fmt(c.total.avg) }), h('td', { class: 'num', text: ui.fmt(c.total.max) }),
-                  h('td', { class: 'small muted', text: 'aUEC' + (c.total.complete ? '' : ' · rows without a price are not in the total') })) : null));
+                  h('td', { class: 'small muted', text: 'aUEC' + (c.rows.some(function (r) { return r.price && r.price.basis === 'curve'; }) ? ' · ~ = estimated from a price curve' : '') + (c.total.complete ? '' : ' · rows without a price are not in the total') })) : null));
             };
             paintMats(null);
             matsEl.appendChild(tblEl);
-            matsEl.appendChild(h('div', { class: 'small muted', text: 'Every material at the lowest quality of the line’s band, the same assumption the app’s band stats and costs use. Costs come from other players’ UEX listings (asks and sold-outs, buy orders only when nothing else) at that quality up to 99 above, interpolated between lower and higher listings when none; listings over 30 days old, priced 0 or 1, naming several qualities or far off the rest are left out. Hover a cost for its basis.' }));
+            matsEl.appendChild(h('div', { class: 'small muted', text: 'Every material at the lowest quality of the line’s band, the same assumption the app’s band stats and costs use. Costs come from other players’ UEX listings (asks and sold-outs, buy orders only when nothing else) in that quality’s tier (5xx, 6xx, 7xx, 8xx, 900-949, 950+) only; a tier with none is estimated (~) from a price curve through the tiers that have listings; listings over 30 days old, priced 0 or 1, naming several qualities or far off the rest are left out. Hover a cost for its basis.' }));
             marketPrices(rows).then(function (prices) { if (run === matsRun) paintMats(prices); });
           }
           const notes = [];
