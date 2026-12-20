@@ -19,13 +19,21 @@ test('matPrice: drops 0/1 prices, stale, multi-quality titles, unknown units and
 });
 
 test('matPrice: interpolates on a log scale between lower and higher listings', () => {
-  const p = D.matPrice([r(500, 10000), r(900, 40000)], 700, 'scu', { now });
+  const p = D.matPrice([r(600, 10000), r(800, 40000)], 700, 'scu', { now });
   assert.equal(p.basis, 'interpolated');
   assert.ok(Math.abs(p.avg - 20000) < 1);
 });
 
-test('matPrice: only higher -> used and flagged; only lower -> no price; bids only when nothing else', () => {
-  assert.equal(D.matPrice([r(900, 40000)], 700, 'scu', { now }).basis, 'above');
+test('matPrice: a 5xx need is never priced from higher tiers (Amr: Q892 Borase for a Q500 recipe)', () => {
+  const p = D.matPrice([r(892, 4000000), r(903, 2000000, { soldOut: true })], 500, 'scu', { now });
+  assert.match(p.none, /nothing listed at 5xx \(nearest: Q892\)/);
+  assert.ok(D.matPrice([r(322, 200000), r(878, 4000000)], 500, 'scu', { now }).none, 'neighbours too far apart to interpolate');
+  const s = D.matPrice([r(580, 400000, { soldOut: true }), r(878, 4000000)], 500, 'scu', { now });
+  assert.equal(s.min, 400000); assert.equal(s.max, 400000);
+});
+
+test('matPrice: only higher -> no price; only lower -> no price; bids only when nothing else', () => {
+  assert.ok(D.matPrice([r(900, 40000)], 700, 'scu', { now }).none);
   assert.ok(D.matPrice([r(500, 10000)], 700, 'scu', { now }).none);
   const b = D.matPrice([r(720, 30000, { op: 'buy' })], 700, 'scu', { now });
   assert.equal(b.bids, 1); assert.match(b.note, /buy orders only/);

@@ -215,10 +215,13 @@
   // Asks (active sell) and sold-outs (the nearest thing to a sale price) make the range; buy orders (the low side)
   // are used only when there is nothing else. Left out: prices of 0 (negotiable) or 1 (trade offers), other
   // currencies, units that can't be converted, titles naming several qualities, listings older than maxAgeDays,
-  // and outliers (over 4x off the median). Quality: listings at the quality needed up to 99 above it; with none,
-  // the price is interpolated on a log scale between the nearest lower and higher listings; with only higher ones
-  // those are used (may overstate); with only lower ones there is no price.
-  const DAY_MS = 86400000;
+  // and outliers (over 4x off the median). Quality: listings in the needed quality's tier (5xx, 6xx, 7xx, 8xx,
+  // 900-949, 950-1000); with none, the price is interpolated on a log scale between the nearest lower and higher
+  // listings, only when both are within NEAR_Q of the need. Higher-tier listings are never used on their own
+  // (Amr 2026-12-19: a 5xx recipe was costed from Q892 Borase and Q858 Tungsten); then there is no price.
+  const DAY_MS = 86400000, NEAR_Q = 150;
+  /** The quality tier a quality falls in: [lo, hi] (5xx = 500-599; 900-949 and 950-1000 are separate tiers). */
+  function qTier(q) { return q >= 950 ? [950, 1000] : q >= 900 ? [900, 949] : [Math.floor(q / 100) * 100, Math.floor(q / 100) * 100 + 99]; }
   /** Price multiplier to the blueprint's unit ('scu' or 'unit') from a listing's unit, or null when it can't be pinned. */
   function unitFactor(listingUnit, needUnit) {
     const u = String(listingUnit || '').toLowerCase().replace(/[^a-z]/g, '');
@@ -256,23 +259,25 @@
     const out = function (s, basis, note) { return Object.assign(s, { n: s.asks + s.sold + s.bids, basis: basis, note: (bidsOnly ? 'buy orders only (low side). ' : '') + (note || '') }); };
     if (need <= 0) return out(stats(pool), 'direct', 'any quality');
     const rated = pool.filter(function (x) { return x.q > 0; });
-    const at = rated.filter(function (x) { return x.q >= need && x.q < need + 100; });
-    if (at.length) return out(stats(at), 'direct', 'listings at Q' + need + '-' + (need + 99));
-    const above = rated.filter(function (x) { return x.q >= need + 100; }), below = rated.filter(function (x) { return x.q < need; });
+    const tier = qTier(need), tierName = tier[0] >= 900 ? tier[0] + '-' + tier[1] : String(tier[0]).slice(0, 1) + 'xx';
+    const at = rated.filter(function (x) { return x.q >= tier[0] && x.q <= tier[1]; });
+    if (at.length) return out(stats(at), 'direct', 'listings at Q' + tier[0] + '-' + tier[1]);
+    const above = rated.filter(function (x) { return x.q > tier[1]; }), below = rated.filter(function (x) { return x.q < tier[0]; });
     const near = function (list, up) {
       if (!list.length) return [];
       const qs = list.map(function (x) { return x.q; }), edge = up ? Math.min.apply(null, qs) : Math.max.apply(null, qs);
       return list.filter(function (x) { return up ? x.q < edge + 100 : x.q > edge - 100; });
     };
     const A = stats(near(above, true)), B = stats(near(below, false));
-    if (A && B && A.q > B.q) {
+    if (A && B && A.q > B.q && A.q - need <= NEAR_Q && need - B.q <= NEAR_Q) {
       const t = (need - B.q) / (A.q - B.q), lerp = function (a, b) { return Math.exp(Math.log(a) + t * (Math.log(b) - Math.log(a))); };
       return out({ min: lerp(B.min, A.min), max: lerp(B.max, A.max), avg: lerp(B.avg, A.avg), median: lerp(B.median, A.median), q: need,
         asks: A.asks + B.asks, sold: A.sold + B.sold, bids: A.bids + B.bids, dropped: A.dropped + B.dropped },
       'interpolated', 'interpolated between Q' + Math.round(B.q) + ' and Q' + Math.round(A.q) + ' listings');
     }
-    if (A) return out(A, 'above', 'only higher quality listed (around Q' + Math.round(A.q) + '), may overstate');
-    if (B) return { none: 'only lower quality listed (best Q' + Math.round(Math.max.apply(null, below.map(function (x) { return x.q; }))) + ')' };
+    const lo = below.length ? Math.max.apply(null, below.map(function (x) { return x.q; })) : 0;
+    const hi = above.length ? Math.min.apply(null, above.map(function (x) { return x.q; })) : 0;
+    if (lo || hi) return { none: 'nothing listed at ' + tierName + ' (nearest: ' + [lo ? 'Q' + lo : '', hi ? 'Q' + hi : ''].filter(Boolean).join(' and ') + ')' };
     return { none: 'no listing states its quality' };
   }
   /** Key of a Materials needed row in the prices map: material, quality and unit. */
