@@ -990,7 +990,7 @@ test('crafting: description stat lines put every stat on its own line, even with
   const lines = crafting.bandLines(c, { min: 500, max: 599 }, { list: true });
   assert.equal(lines.length, 4, JSON.stringify(lines));
   assert.match(lines[0], /^Fire Rate: 0 to \+2\.4%$/);
-  assert.ok(lines.some((x) => /^Recoil Kick: 0 to -/.test(x)) && lines.some((x) => /^Recoil Handling: 0 to -/.test(x)));
+  assert.ok(lines.some((x) => /^Recoil Kick: 0 to -/.test(x)) && lines.some((x) => /^Recoil Handling: 0 to \+/.test(x)), 'Handling is shown as a gain, as in game');
 });
 
 test('applyDefaultUnit: armor items default to "set" (Amr sells armor as full sets); a unit typed by hand stays', () => {
@@ -1142,4 +1142,15 @@ test('crafting: slot deltas add (in game, Abrade Scraper Module Radius 3.50 -> 4
   const total = c.effects.reduce((s, e) => s + crafting.effectAt(e, q[e.slot]) - 1, 0);
   assert.equal((3.5 * (1 + total)).toFixed(2), '4.01');
   assert.ok(Math.abs(crafting.bonusAt(c, 'Radius', 1000) - 0.2) < 1e-9);
+});
+
+test('crafting: Recoil Smoothness and Handling are shown as gains, Kick as a drop (in game, Skarnov "Raider Camo" Rifle)', () => {
+  const ing = (slot, mat, stats, a, b) => ({ slot, options: [{ name: mat, quantity_scu: 0.04 }], quality_effects: stats.map((stat) => ({ stat, quality_min: 0, quality_max: 1000, modifier_at_min: a, modifier_at_max: b, type: 'multiplicative' })) });
+  const c = crafting.fromBlueprint({ id: 3723, ingredients: [ing('FRAME', 'Corundum', ['Recoil Smoothness', 'Recoil Handling', 'Recoil Kick'], 1.4, 0.6),
+    ing('WIRING', 'Copper', ['Fire Rate'], 0.88, 1.12), ing('LENSES', 'Sadaryx', ['Impact Force'], 0.925, 1.075)] });
+  // the game, Frame Q904 / Wiring Q917 / Lenses Q940: Fire Rate 375 -> 412.53 RPM, Impact Force +6.60%, Kick -32.32%, Smoothness and Handling +32.32%
+  assert.deepEqual(crafting.bandLines(c, { min: 904, max: 904 }, { list: true }),
+    ['Recoil Smoothness: +32.3%', 'Recoil Handling: +32.3%', 'Recoil Kick: -32.3%', 'Fire Rate: +9.7%', 'Impact Force: +6.1%']);
+  assert.equal((375 * (1 + crafting.bonusAt(c, 'Fire Rate', 917))).toFixed(2), '412.53');
+  assert.equal((crafting.bonusAt(c, 'Impact Force', 940) * 100).toFixed(2), '6.60');
 });

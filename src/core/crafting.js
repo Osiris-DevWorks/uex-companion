@@ -68,6 +68,11 @@
    *  +66.07 °C, i.e. 21 + (t - 21) x 1.1556 for both, which is +10% on the max and +26% on the min, never +15.6% on
    *  either. So these stats are shown in °C from the blueprint's base limits (`craft.base`). */
   const TEMP_PIVOT = 21;
+  /** Stats the game shows with the sign flipped: the blueprint lowers them (x1.4 at Q0 to x0.6 at Q1000) and the
+   *  kiosk shows that drop as a gain. Checked in game (Amr, 2026-12-22): a Skarnov "Raider Camo" Rifle with Q904
+   *  Corundum in the Frame (x0.677) shows Recoil Kick -32.32% but Recoil Smoothness and Recoil Handling +32.32%. */
+  const SHOWN_NEGATED = /^recoil (smoothness|handling)$/i;
+  function shownSign(stat) { return SHOWN_NEGATED.test(String(stat).trim()) ? -1 : 1; }
   function isTemp(stat) { return /^(max|min) temp/i.test(String(stat)); }
   /** Base value of a degree stat on this snapshot, or null when the stat is not one or the snapshot predates `base`. */
   function tempBase(craft, stat) {
@@ -187,7 +192,7 @@
     });
     if (bySlot.length < 2) return '';
     const parts = bySlot.map(function (x) {
-      const lo = x.add[0], hi = x.add[1];
+      const sg = shownSign(stat), lo = sg * x.add[0], hi = sg * x.add[1];
       const a = flat ? fmtUnits(lo) : fmtPct(lo), b = flat ? fmtUnits(hi) : fmtPct(hi);
       if (a === '0' && b === '0') return '';
       const slot = craft.slots && craft.slots[x.k] ? titleCase(craft.slots[x.k].name) : 'Slot ' + (x.k + 1);
@@ -218,7 +223,8 @@
         if (tt) parts.push(b.stat + (list ? ': ' : ' ') + tt);
         return;
       }
-      const t = changeText(b.stat, b.lo, b.hi);
+      const sg = shownSign(b.stat);
+      const t = changeText(b.stat, sg * b.lo, sg * b.hi);
       if (t) parts.push(b.stat + (list ? ': ' : ' ') + t + slotSplit(craft, b.stat, band));
     });
     return parts;
@@ -248,5 +254,5 @@
     return list.sort(function (a, b) { return a.material.localeCompare(b.material) || a.q - b.q; });
   }
 
-  return { TEMP_PIVOT, isTemp, tempBase, tempText, orderMaterials, fromBlueprint, materialOf, quantityOf, rangesOf, effectAt, flatUnit, stale, points, stats, bonusAt, bandBonuses, fmtPct, fmtUnits, changeText, bandLines, bandText };
+  return { shownSign, TEMP_PIVOT, isTemp, tempBase, tempText, orderMaterials, fromBlueprint, materialOf, quantityOf, rangesOf, effectAt, flatUnit, stale, points, stats, bonusAt, bandBonuses, fmtPct, fmtUnits, changeText, bandLines, bandText };
 });
