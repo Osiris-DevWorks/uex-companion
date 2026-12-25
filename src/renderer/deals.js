@@ -528,20 +528,26 @@
     const pct = Math.min(100, Math.max(0, Number(o.discountPct) || 0)), off = Math.round(sub * pct / 100);
     return { sub: sub, pct: pct, off: off, total: sub - off };
   }
-  function invoiceText(o) {
+  /** bonuses: per line, its primary bonus text or ''; note: a sentence under the total. */
+  function invoiceText(o, bonuses, note) {
     const t = totals(o);
-    const lines = o.lines.map(function (x) {
+    const lines = o.lines.map(function (x, i) {
       return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 ? ', ' + P.tierText(x.bandLabel) : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
-        ': ' + ui.fmt(x.price) + ' each = ' + ui.fmt(lineTotal(x)) + ' aUEC';
+        ': ' + ui.fmt(x.price) + ' each = ' + ui.fmt(lineTotal(x)) + ' aUEC' + (bonuses && bonuses[i] ? '\n  Bonuses: ' + bonuses[i] : '');
     });
     return ['Invoice'].concat(lines, [''], t.pct ? ['Subtotal: ' + ui.fmt(t.sub) + ' aUEC', 'Discount (' + t.pct + '%): -' + ui.fmt(t.off) + ' aUEC'] : [],
-      ['Total: ' + ui.fmt(t.total) + ' aUEC']).join('\n');
+      ['Total: ' + ui.fmt(t.total) + ' aUEC'], note ? ['', note] : []).join('\n');
   }
-  /** The invoice as sent: with the sale agreement (Amr 2026-12-25) when you are selling and any line is still to be
+  /** The band an order line is at: its listing's table, else the standard bands. */
+  function lineBand(x) {
+    const l = x.listingId ? S.listings.find(function (y) { return y.id === x.listingId; }) : null, t = l ? L.effectiveTable(l) : null;
+    const b = t ? t.bands[x.band >= 0 ? x.band : t.refBand] : !l ? P.STD_BANDS[x.band] : null;
+    return b && (x.q == null || Number(x.q) === Number(b.min)) ? b : null; // the table changed since the line was added
+  }
+  /** The invoice as sent: with the primary bonuses of items to be crafted, the secondary-bonus note and the sale agreement (Amr 2026-12-25) when you are selling and any line is still to be
    *  crafted. A line without a listing is looked up as a blueprint, owned ones first; if that fails, a toast says so. */
   async function fullInvoice(d, o) {
-    const text = invoiceText(o);
-    if (d.role !== 'seller') return text;
+    if (d.role !== 'seller') return invoiceText(o);
     const owned = S.blueprintScan && !S.blueprintScan.error ? S.blueprintScan.rows || [] : [];
     const unchecked = [];
     const crafted = await Promise.all(o.lines.map(async function (x) {
@@ -557,7 +563,14 @@
     }));
     const any = crafted.some(Boolean);
     if (!any && unchecked.length) ui.toast('No sale agreement added: could not check whether ' + unchecked.join(', ') + ' is crafted.', 'err');
-    return D.withAgreement(text, any);
+    // Primary bonuses at the band ordered; not from a stand-in blueprint (`via`: another piece of the set).
+    const lines = await Promise.all(o.lines.map(async function (x, i) {
+      if (!crafted[i]) return { text: '', secondary: false };
+      const c = await craftForLine(x);
+      return D.lineBonuses(c.via ? null : c.craft, lineBand(x), UEX.crafting);
+    }));
+    const note = lines.some(function (b) { return b.secondary; }) ? UEX.crafting.secondaryNote() : '';
+    return D.withAgreement(invoiceText(o, lines.map(function (b) { return b.text; }), note), any);
   }
 
   function orderCard(d, dealListing, ta, sendText) {

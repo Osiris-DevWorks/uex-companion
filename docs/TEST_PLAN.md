@@ -10,3 +10,9 @@ Every feature pushed to the release branch adds one section below, titled `#<iss
 - [ ] Open every view in the navigation; confirm each loads without an error toast or a blank page.
 
 <!-- Feature sections go below this line, newest last. -->
+
+## Primary and secondary bonuses
+
+- [ ] Open a crafted ship gun or mining laser listing; confirm each tier in the description lists Impact Force but not Integrity, and one line says secondary bonuses (Integrity) are 500+ free of charge.
+- [ ] In a deal you are selling, add that item to the order at 7xx and press Copy; confirm the invoice has a Bonuses line for 7xx, the secondary note under the total, then the sale agreement.
+- [ ] Add an item whose listing is set to immediate to an empty order and press Copy; confirm none of the three appear.

@@ -591,8 +591,9 @@ test('crafting: listing description puts the bonuses on each band line', () => {
   l.craft = crafting.fromBlueprint(NDB_BP);
   const d = listing.buildDescription(l, { storeFooter: '' });
   // each band is its own block: price line, one "- stat" line per stat, blank line (Amr, 2026-11-30: readability)
-  assert.match(d, /\n\n5xx: x1\n- Integrity: 0 to \+2%\n- Impact Force: 0 to \+2% \(Electronics 0 to \+1%, Radiator 0 to \+1%\)\n\n6xx: /);
+  assert.match(d, /\n\n5xx: x1\n- Impact Force: 0 to \+2% \(Electronics 0 to \+1%, Radiator 0 to \+1%\)\n\n6xx: /);
   assert.match(d, /\n\nStats: change from base across the band/);
+  assert.match(d, /\nSecondary bonuses \(Integrity\) are guaranteed to be 500\+ quality, free of charge\. Higher secondary tiers cost extra\./);
   assert.equal(d.split('\n').filter((x) => /^(\d|Below)/.test(x)).length, plain.split('\n').filter((x) => /^(\d|Below)/.test(x)).length, 'same band lines');
   l.craft = { id: 1, name: 'x', effects: [] };
   assert.equal(listing.buildDescription(l, { storeFooter: '' }), plain, 'a blueprint without effects adds nothing');
@@ -798,7 +799,12 @@ test('valuation: a crafted listing is set up, re-priced and described', () => {
   assert.equal(l.valuation.uexPrice, 400000);
   valuation.apply(l, null);
   assert.notEqual(l.table.bands[2].mult, presets.tables.ndb30.bands[2].mult, 'weighted table applied');
-  assert.match(listing.buildDescription(l, { storeFooter: '' }), /weighted average of your materials' qualities: Reinforced Frame 20%/);
+  // the weighted-average rule gives way to the secondary note, and stays when every stat is primary (Amr 2026-12-25)
+  assert.doesNotMatch(listing.buildDescription(l, { storeFooter: '' }), /weighted average/);
+  assert.match(listing.buildDescription(l, { storeFooter: '' }), /Secondary bonuses \(Integrity\)/);
+  const full = l.craft; l.craft = Object.assign({}, full, { effects: full.effects.filter((e) => e.stat !== 'Integrity') });
+  assert.match(listing.buildDescription(l, { storeFooter: '' }), /weighted average of your materials' qualities/);
+  l.craft = full;
   l.valuation.multiplier = 1.1; valuation.apply(l, null);
   assert.equal(l.price, 440000, 'UEX price x your multiplier');
   assert.equal(valuation.listPrice(123456, 1), 123000);

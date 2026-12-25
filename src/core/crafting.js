@@ -213,10 +213,23 @@
     const vl = String(Math.round((base + dl) * 10) / 10), vh = String(Math.round((base + dh) * 10) / 10);
     return (a === b ? b : a + ' to ' + b) + ' °C (' + (vl === vh ? vh : vl + ' to ' + vh) + ' °C)';
   }
+  /** Stats a buyer orders by, for invoices (Amr 2026-12-25); the rest are secondary. An item with only secondary-type
+   *  stats counts them all as primary. */
+  const SECONDARY = /integrity|health|durab|mass|weight|signature|emission|recoil|fuel burn/i;
+  function primaryStats(craft) {
+    const all = stats(craft), main = all.filter(function (s) { return !SECONDARY.test(s); });
+    return main.length ? main : all;
+  }
+  /** Amr's rule for secondary bonuses, shared by descriptions (naming the stats) and invoices (general). */
+  function secondaryNote(names) {
+    return 'Secondary bonuses' + (names && names.length ? ' (' + names.join(', ') + ')' : '') + ' are guaranteed to be 500+ quality, free of charge. Higher secondary tiers cost extra.';
+  }
+  /** opts.only: just these stats; opts.noSplit: totals without the per-slot split. */
   function bandLines(craft, band, opts) {
     const list = opts && opts.list;
     const parts = [];
     bandBonuses(craft, band).forEach(function (b) {
+      if (opts && opts.only && opts.only.indexOf(b.stat) < 0) return;
       const base = tempBase(craft, b.stat);
       if (base != null) {
         const tt = tempText(base, b.lo, b.hi);
@@ -225,7 +238,7 @@
       }
       const sg = shownSign(b.stat);
       const t = changeText(b.stat, sg * b.lo, sg * b.hi);
-      if (t) parts.push(b.stat + (list ? ': ' : ' ') + t + slotSplit(craft, b.stat, band));
+      if (t) parts.push(b.stat + (list ? ': ' : ' ') + t + (opts && opts.noSplit ? '' : slotSplit(craft, b.stat, band)));
     });
     return parts;
   }
@@ -254,5 +267,5 @@
     return list.sort(function (a, b) { return a.material.localeCompare(b.material) || a.q - b.q; });
   }
 
-  return { shownSign, TEMP_PIVOT, isTemp, tempBase, tempText, orderMaterials, fromBlueprint, materialOf, quantityOf, rangesOf, effectAt, flatUnit, stale, points, stats, bonusAt, bandBonuses, fmtPct, fmtUnits, changeText, bandLines, bandText };
+  return { primaryStats, secondaryNote, shownSign, TEMP_PIVOT, isTemp, tempBase, tempText, orderMaterials, fromBlueprint, materialOf, quantityOf, rangesOf, effectAt, flatUnit, stale, points, stats, bonusAt, bandBonuses, fmtPct, fmtUnits, changeText, bandLines, bandText };
 });
