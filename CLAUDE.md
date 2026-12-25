@@ -33,7 +33,7 @@ npm start                      # electron .
 npm test                       # node --test test/*.test.js  (no Electron needed)
 node --test test/core.test.js  # one file
 node --test --test-name-pattern="repost" test/*.test.js   # tests matching a name
-npm run dist                   # electron-builder --win: NSIS installer + portable exe in dist/ (never publishes)
+npm run dist                   # electron-builder --win: NSIS installer + portable exe in dist/ (never publishes); then points dist/latest at the newest unpacked build (scripts/link-latest.js), which Amr's desktop shortcut opens
 node test/ui-smoke.js          # Playwright smoke test of the renderer; playwright is NOT a dependency
 ```
 
