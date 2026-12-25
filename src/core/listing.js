@@ -180,7 +180,8 @@
   /** Matches rows to local listings by UEX id. Known ones get their entry refreshed (price, expiry);
    *  unknown ones become new local listings. A price changed on UEX itself is copied to the post entry and, when that
    *  post is the listing's current live one, to the listing's list price too (and weighted pricing's UEX price, which
-   *  would otherwise re-derive the old one). Returns { created: [listing], updated: n, repriced: [listing] }. */
+   *  would otherwise re-derive the old one). A price edited here but not reposted yet stays (UEX still has the price the
+   *  post went up with). Returns { created: [listing], updated: n, repriced: [listing] }. */
   function mergeRemote(listings, rows) {
     const created = [], repriced = []; let updated = 0;
     rows.forEach(function (r) {
@@ -191,9 +192,10 @@
       const price = r.price != null && r.price !== '' && Number(r.price) >= 0 ? Number(r.price) : null;
       Object.assign(p, { production: true, expires: r.date_expiration ? r.date_expiration * 1000 : p.expires, sig: postSig(r.title, r.description, r.price) });
       if (price != null) {
+        const before = p.price == null || p.price === '' ? null : Number(p.price); // what this post last had on UEX
         p.price = price;
         const current = owner.posted.filter(function (x) { return x.production; })[0] === p;
-        if (current && Number(owner.price) !== price) {
+        if (current && before !== price && Number(owner.price) !== price) {
           owner.price = price;
           if (owner.valuation) owner.valuation.uexPrice = price / (owner.valuation.multiplier || 1);
           repriced.push(owner);

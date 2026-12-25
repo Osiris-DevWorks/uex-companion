@@ -78,7 +78,8 @@
         for (let i = 0; i < todo.length && !stop; i++) {
           status.textContent = 'Checking the market ' + (i + 1) + '/' + todo.length + ': ' + todo[i].name + '…';
           await market.marketStats(todo[i].item.id, true);
-          await market.craftByName(todo[i].name);
+          const cr = await market.craftByName(todo[i].name);
+          await matprices.ensure([cr && cr.craft]);
           if (S.view !== 'blueprints') break;
           if (i % 5 === 4) drawTable();
         }
@@ -116,6 +117,9 @@
       pane.appendChild(status);
       pane.appendChild(h('table', { class: 't' }, h('thead', {}, h('tr', {}, ['Blueprint', 'Type', 'Size', 'Grade', 'Class', 'Market', 'Demand (WTB)', 'Market price', 'Cost', 'Others selling', 'Listing', ''].map(function (x) { return h('th', { text: x }); }))), body));
       if (!crafted.data.prices && !crafted.data.loading) crafted.load(false).then(function () { if (S.view === 'blueprints') drawTable(); });
+      // blueprints remembered from an earlier check: price the materials no listing of yours uses
+      const wait = matprices.ensure(rows.map(function (r) { const c = market.lastCraft(r.name); return c && c.data ? c.data.craft : null; }));
+      if (wait) wait.then(function () { if (S.view === 'blueprints') drawTable(); });
       drawTable();
 
       function shown(r) {
@@ -150,7 +154,7 @@
         if (!o.checked) return [h('td', { class: 'muted small', text: 'not checked' }), h('td'), h('td'), h('td'), h('td')];
         const t = o.stats.busiest;
         const badge = h('span', { class: 'grade g-' + o.grade, text: o.grade === 'none' ? '–' : o.grade,
-          title: o.grade !== 'none' ? M.label(o.grade) + ' margin at market prices: markup x' + o.markup.toFixed(1) + ', ' + Math.round(o.marginPct) + '%, +' + fmt(Math.round(o.profit)) + ' profit per sale' + (o.mm.complete ? '' : ' (some material prices missing)')
+          title: o.grade !== 'none' ? M.label(o.grade) + ' margin at market prices: markup x' + o.markup.toFixed(1) + ', ' + Math.round(o.marginPct) + '%, +' + fmt(Math.round(o.profit)) + ' profit per sale'
             : !t ? 'No market price on UEX yet' : !o.craft ? 'No production cost: ' + (o.craftWhy || 'no blueprint') : 'No production cost: material prices missing' });
         const heat = o.heat === 'hot' || o.heat === 'cold' ? h('span', { class: 'heat', text: ' ' + (o.heat === 'hot' ? '🔥' : '❄'), title: (o.heat === 'hot' ? 'Selling on UEX: ' : 'Not moving on UEX: ') + o.heatReason }) : null;
         return [

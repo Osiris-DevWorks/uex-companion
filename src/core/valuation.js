@@ -5,9 +5,9 @@
  *   Force fully, Integrity a quarter by default). A band's weighted bonus = sum over stats of weight x bonus %. The
  *   multiplier curve exp(a + k * (weighted bonus - listed band's)) is least-squares fitted to the listing's market
  *   (or preset) table, so the bonuses set the shape and UEX demand sets how steep it is.
- * - Production cost = the blueprint's materials: amount x price per SCU (UEX commodity prices, or the user's own),
- *   divided by the odds of mining that mineral at the band's quality (CIG's roll from Data.p4k, see minerals.js), so
- *   high bands cost more to make.
+ * - Production cost = the blueprint's materials: amount x what other players ask for that material at that quality on
+ *   UEX (Amr 2026-12-25). Without such listings, or with a price of the user's own: price per SCU (UEX commodity price)
+ *   divided by the odds of mining that mineral at the band's quality (CIG's roll from Data.p4k, see minerals.js).
  * - List price = the UEX scan's price for the listed band x the user's multiplier (default 1); markup = price / cost.
  * - Buyers' band = the weighted average of their materials' qualities, each slot weighted by the stats it moves
  *   (weight x how far it moves them); that rule goes in the description.
@@ -198,6 +198,19 @@
     const uex = unit && unit !== 'scu' ? null : look(prices.uex); if (uex != null) return { price: uex, source: 'uex' };
     return { price: null, source: '' };
   }
+  /** What one SCU (or piece) of a material costs at quality q or better: { each, price, source, est, note }.
+   *  source 'own': the user's base price / roll odds; 'player': the average of other players' UEX listings at that
+   *  quality (prices.player(material, q, unit) -> a deals.matPrice result; est = read off its price curve);
+   *  'uex': commodity price / roll odds, SCU only; 'pending': the listings are still loading; '' = no price. */
+  function unitCost(material, prices, q, unit) {
+    const p = materialPrice(material, prices, unit), odds = Math.max(pAtLeast(material, q), 1e-6);
+    if (p.source === 'own') return { each: p.price / odds, price: p.price, source: 'own', est: false, note: '' };
+    const m = prices && prices.player ? prices.player(material, q, unit || 'scu') : null;
+    if (m && m.pending) return { each: null, price: null, source: 'pending', est: false, note: 'reading UEX listings' };
+    if (m && m.avg > 0) return { each: m.avg, price: m.avg, source: 'player', est: m.basis === 'curve', note: m.note || '' };
+    if (p.price != null) return { each: p.price / odds, price: p.price, source: 'uex', est: false, note: (m && m.none) || '' };
+    return { each: null, price: null, source: '', est: false, note: (m && m.none) || '' };
+  }
   /** UEX /commodities rows -> { name: sell price per SCU }: the refined record where there is one ("Gold", not
    *  "Gold (Ore)", whose price is 0), its sell price (what the material fetches), else its buy price. */
   function commodityPrices(rows) {
@@ -213,17 +226,21 @@
     return out;
   }
 
-  /** Production cost with every material at quality q: sum of amount x price / P(material >= q). Returns
-   *  { total, complete, slots: [{ name, material, quantity, unit, price, source, cost }] }; slots without an amount or
-   *  a price have cost null and make the total incomplete. */
-  function productionCost(craft, prices, q, v) {
+  /** Production cost of an item at quality q: sum of amount x unitCost. Slots that only move secondary stats are at
+   *  secQ (default Q500, the free guarantee, as in an order's Materials needed), the others at q. Returns { total,
+   *  complete, missing: [materials], slots: [{ name, material, quantity, unit, q, price, source, est, note, cost }] };
+   *  slots without an amount or a price have cost null and make the total incomplete: it is then only a lower bound. */
+  function productionCost(craft, prices, q, v, secQ) {
+    const flags = CR.secondarySlots(craft), secNames = ((craft && craft.slots) || []).filter(function (s, i) { return flags[i]; }).map(function (s) { return s.name; });
     const list = weightedSlots(craft, v, null).map(function (s) {
-      const p = materialPrice(s.material, prices, s.unit), odds = Math.max(pAtLeast(s.material, q), 1e-6);
-      const cost = s.quantity > 0 && p.price != null ? s.quantity * p.price / odds : null;
-      return { name: s.name, material: s.material, quantity: s.quantity, unit: s.unit, price: p.price, source: p.source, cost: cost };
+      const at = secNames.indexOf(s.name) >= 0 ? (secQ != null ? secQ : Math.min(q, 500)) : q;
+      const p = unitCost(s.material, prices, at, s.unit);
+      const cost = s.quantity > 0 && p.each != null ? s.quantity * p.each : null;
+      return { name: s.name, material: s.material, quantity: s.quantity, unit: s.unit, q: at, price: p.price, source: p.source, est: p.est, note: p.note, cost: cost };
     });
     const known = list.filter(function (s) { return s.cost != null; });
-    return { total: known.reduce(function (t, s) { return t + s.cost; }, 0), complete: list.length > 0 && known.length === list.length, slots: list };
+    return { total: known.reduce(function (t, s) { return t + s.cost; }, 0), complete: list.length > 0 && known.length === list.length,
+      missing: unique(list.filter(function (s) { return s.cost == null; }).map(function (s) { return s.material || s.name; })), slots: list };
   }
   /** Extra production cost of the secondary-only slots at quality q instead of the free 500: null when an amount or
    *  price is missing, or there are none. */
@@ -232,7 +249,7 @@
     if (!flags.some(Boolean)) return null;
     const names = craft.slots.filter(function (s, i) { return flags[i]; }).map(function (s) { return s.name; });
     const at = function (x) {
-      return productionCost(craft, prices, x, v).slots.filter(function (s) { return names.indexOf(s.name) >= 0; })
+      return productionCost(craft, prices, x, v, x).slots.filter(function (s) { return names.indexOf(s.name) >= 0; })
         .reduce(function (t, s) { return t == null || s.cost == null ? null : t + s.cost; }, 0);
     };
     const hi = at(q), lo = at(500);
@@ -248,7 +265,7 @@
       const price = b.negotiable || !(basePrice > 0) ? null : roundTo(basePrice * b.mult, step);
       const cost = c.total > 0 ? c.total : null;
       return { label: b.label || (b.min + '-' + b.max), min: b.min, cost: cost, complete: c.complete, price: price,
-        markup: price && cost ? price / cost : null, belowFloor: !!(price && cost && price < floor * cost) };
+        markup: price && cost && c.complete ? price / cost : null, belowFloor: !!(price && cost && price < floor * cost) };
     });
   }
 
@@ -287,5 +304,5 @@
   }
 
   return { MINERALS, DEFAULT_COST_FLOOR, isCrafted, listPrice, setup, apply, defaultWeight, statWeight, mineral, mineralName, phi, pAtLeast, slots, weightedSlots,
-    weightedQuality, ruleText, direction, bonusValue, fitCurve, modelTable, materialPrice, commodityPrices, productionCost, secondaryExtraCost, bandCosts };
+    weightedQuality, ruleText, direction, bonusValue, fitCurve, modelTable, materialPrice, unitCost, commodityPrices, productionCost, secondaryExtraCost, bandCosts };
 });

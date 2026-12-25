@@ -1188,3 +1188,42 @@ test('secondary upcharge: defaults, a listing\'s own, prices, materials and cost
   const l = listing.newListing({ table: presets.tables.ndb30, craft: c, upcharge: [0, 5, 10, 25, 50, 100] });
   assert.match(listing.buildDescription(l, { storeFooter: '' }), /8xx \+25%/);
 });
+
+test('valuation: gems and quality count at player prices; a missing price makes the cost incomplete', () => {
+  const D = require('../src/core/deals');
+  // the M7A Cannon (Amr 2026-12-25): 75 Hadanite + 75 Dolivine were left out, so it showed a 71,407 cost
+  const fx = (stat, a, b) => [{ stat, quality_min: 0, quality_max: 1000, modifier_at_min: a, modifier_at_max: b, type: 'multiplicative' }];
+  const g = (slot, name, quantity_scu, unit, quality_effects) => ({ slot, name, quantity_scu, options: [{ name, quantity_scu, unit }], quality_effects });
+  const c = crafting.fromBlueprint({ id: 1, name: 'M7A', ingredients: [g('FRAME', 'Agricium', 3.74, 'scu', fx('Integrity', 0.9, 1.1)),
+    g('EMITTER', 'Hadanite', 75, 'unit', fx('Impact Force', 0.95, 1.05)), g('APERTURE IRIS', 'Dolivine', 75, 'unit', fx('Impact Force', 0.95, 1.05))] });
+  const now = Date.now(), r = (price, quality) => ({ title: 'x', op: 'sell', price, quality, unit: 'unit', currency: 'UEC', updated: now });
+  const rows = { Hadanite: [r(30000, 656), r(35000, 665), r(200000, 762)], Dolivine: [r(8000, 621), r(10000, 743)] };
+  const asked = [];
+  const player = (m, q, u) => { asked.push(m + q); return rows[m] ? D.matPrice(rows[m], q, u) : { none: 'nothing' }; };
+  const uex = { Agricium: 9689 };
+  const p6 = valuation.productionCost(c, { uex, player }, 600);
+  assert.ok(p6.complete);
+  assert.equal(Math.round(p6.total), Math.round(3.74 * 9689 + 75 * 32500 + 75 * 8000), 'Agricium only moves Integrity: Q500, commodity price');
+  assert.deepEqual(p6.slots.map((s) => s.source), ['uex', 'player', 'player']);
+  assert.ok(asked.includes('Agricium500') && !asked.includes('Agricium600'));
+  assert.equal(Math.round(valuation.productionCost(c, { uex, player }, 700).total), Math.round(3.74 * 9689 + 75 * 200000 + 75 * 10000), 'no roll odds on a player price');
+  assert.equal(valuation.unitCost('Hadanite', { own: { Hadanite: 5 }, player }, 500, 'unit').source, 'own', 'your own price wins');
+  const gap = valuation.productionCost(c, { uex }, 600);
+  assert.equal(gap.complete, false); assert.deepEqual(gap.missing, ['Hadanite', 'Dolivine']);
+  assert.equal(valuation.productionCost(c, { uex, player: () => ({ pending: true }) }, 600).complete, false, 'no commodity stand-in while loading');
+  const table = { refBand: 0, bands: [{ min: 600, max: 699, mult: 1 }, { min: 700, max: 799, mult: 1.3 }] };
+  assert.equal(valuation.bandCosts(table, c, { uex }, null, 7000000, 0)[0].markup, null);
+  assert.deepEqual(valuation.bandCosts(table, c, { uex, player }, null, 7000000, 0).map((b) => b.belowFloor), [false, true], '7xx is under cost');
+  const M = require('../src/core/margin');
+  const row = M.row({ price: 7000000 }, { productionCost: gap.total, costComplete: false });
+  assert.equal(row.grade, 'none'); assert.equal(row.markup, null); assert.equal(M.text(row), 'cost incomplete');
+});
+
+test('sync keeps a price edited here but not reposted yet', () => {
+  const l = listing.newListing({ title: 'Mirage', price: 650000 });
+  l.posted = [{ id_listing: 5, production: true, price: 250000 }]; l.valuation = { multiplier: 1, uexPrice: 650000 };
+  const same = listing.mergeRemote([l], [{ id: 5, price: 250000, title: 'Mirage', description: 'x' }]);
+  assert.equal(l.price, 650000); assert.equal(l.valuation.uexPrice, 650000); assert.equal(same.repriced.length, 0);
+  const moved = listing.mergeRemote([l], [{ id: 5, price: 300000, title: 'Mirage', description: 'x' }]);
+  assert.equal(l.price, 300000); assert.deepEqual(moved.repriced, [l]);
+});
