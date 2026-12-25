@@ -12,8 +12,8 @@
     "dist:dir": "electron-builder --win --dir --publish never"
   },
   "devDependencies": {
-    "electron": "^33.0.0",
-    "electron-builder": "^25.0.0"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "local.uexcompanion",
@@ -59,7 +59,7 @@
     ]
   },
   "dependencies": {
-    "@huggingface/transformers": "^4.3.1",
+    "@huggingface/transformers": "^4.3.2",
     "electron-updater": "^6.8.11"
   },
   "homepage": "https://github.com/Osiris-DevWorks/uex-companion",
