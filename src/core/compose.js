@@ -110,8 +110,9 @@
   }
 
   // ---------------------------------------------------------------- pricing-table image
+  // Off by default for new listings (Amr, 2026-12-12); saved compositions keep their own setting.
   function newPricing(over) {
-    return Object.assign({ enabled: true, showTitle: true, title: '', dim: 0.8 }, over || {});
+    return Object.assign({ enabled: false, showTitle: true, title: '', dim: 0.8 }, over || {});
   }
 
   /** Decimals shared by every multiplier, so the column lines up: 1 for 0.7/5.7/15, 2 for 0.15/2.25 (min 1). */

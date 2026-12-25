@@ -46,6 +46,15 @@
       .sort(function (a, b) { return b.modified - a.modified; });
   }
 
+  /** Deals whose listing is gone from UEX left out (Amr 2026-12-17): the website's negotiations page hides a deal once
+   *  its listing is deleted, but GET /marketplace_negotiations still reports it as open, so the app listed deals UEX
+   *  shows as 0. gone: { id_listing: true } for listings UEX no longer returns; listings not checked (or whose check
+   *  failed) stay in. */
+  function withoutGone(deals, gone) {
+    if (!gone) return deals || [];
+    return (deals || []).filter(function (d) { return !(d.idListing && gone[d.idListing]); });
+  }
+
   /** Messages oldest first: { id, text, event, from, fromName, mine, at, readAt }. */
   function messages(rows, me) {
     const meL = String(me || '').toLowerCase();
@@ -71,12 +80,22 @@
     return (msgs || []).filter(function (m) { return !m.mine && !m.event && m.text && !m.readAt; }).length;
   }
 
-  /** Inbox order: deals waiting on you first, then new ones, then the rest; newest activity first within each. */
-  function inbox(deals, msgsById) {
-    const rank = { you: 0, new: 1, them: 2 };
+  /** Time (ms) of the other side's last real message, or 0. */
+  function lastTheirsAt(msgs) {
+    for (let i = (msgs || []).length - 1; i >= 0; i--) { const m = msgs[i]; if (!m.mine && !m.event && m.text) return m.at; }
+    return 0;
+  }
+
+  /** Inbox order: deals waiting on you first, then new ones, then the rest; newest activity first within each.
+   *  readMarks ({ id: time of their last message when you marked the deal read }, Amr 2026-12-09): a deal that is your
+   *  turn but marked read is 'read' (no "Your turn", not counted, no unread) until the other side writes again. */
+  function inbox(deals, msgsById, readMarks) {
+    const rank = { you: 0, new: 1, them: 2, read: 2 };
     return deals.map(function (d) {
       const m = msgsById ? msgsById[d.id] : null;
-      return Object.assign({}, d, { turn: turn(m), unread: unread(m), last: m && m.length ? m[m.length - 1] : null });
+      let t = turn(m), u = unread(m);
+      if (t === 'you' && readMarks && readMarks[d.id] && lastTheirsAt(m) <= readMarks[d.id]) { t = 'read'; u = 0; }
+      return Object.assign({}, d, { turn: t, unread: u, last: m && m.length ? m[m.length - 1] : null });
     }).sort(function (a, b) {
       const ra = rank[a.turn] != null ? rank[a.turn] : 3, rb = rank[b.turn] != null ? rank[b.turn] : 3;
       return ra - rb || b.modified - a.modified;
@@ -158,5 +177,214 @@
     return String(text || '').replace(/\{(\w+)\}/g, function (m, k) { return Object.prototype.hasOwnProperty.call(vals, k) ? vals[k] : m; });
   }
 
-  return { DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, messages, turn, unread, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
+  /** Close List (Amr 2026-12-04): deals where your last real message has had no reply for more than `days` days
+   *  (default 3), longest silence first: [{ deal, since }]. Deals without messages loaded are skipped. */
+  function closeList(deals, msgsById, days, now) {
+    const t = now || Date.now(), lim = (days == null ? 3 : Number(days)) * DAY, out = [];
+    (deals || []).forEach(function (d) {
+      const msgs = msgsById && msgsById[d.id];
+      if (!msgs || d.state !== 'open' || turn(msgs) !== 'them') return;
+      const mine = lastReal(msgs, true);
+      if (mine && t - mine.at > lim) out.push({ deal: d, since: mine.at });
+    });
+    return out.sort(function (a, b) { return a.since - b.since; });
+  }
+
+  /** The UEX catalog item for a blueprint material (Source materials): exact name first, then a name that starts
+   *  with it ("Taranite" -> "Taranite (Ore)" stays second to an exact hit), preferring the commodity categories
+   *  (36 Commodities, 87 Harvestables). null when nothing fits. */
+  const MATERIAL_CATS = [36, 87];
+  function materialItem(name, catalog) {
+    const n = String(name || '').toLowerCase().trim(); if (!n) return null;
+    const items = catalog || [], pref = function (i) { return MATERIAL_CATS.indexOf(Number(i.id_category)) >= 0 ? 0 : 1; };
+    const pick = function (f) { return items.filter(f).sort(function (a, b) { return pref(a) - pref(b) || a.name.length - b.name.length; })[0] || null; };
+    return pick(function (i) { return String(i.name).toLowerCase() === n; })
+      || pick(function (i) { return pref(i) === 0 && String(i.name).toLowerCase().indexOf(n) === 0; });
+  }
+  /** Material listings for one need, best first: those at or above the quality needed (quality unknown counts as
+   *  not shown to meet it), then cheapest. rows from market:materialListings; adds `meets` and `url`. */
+  function materialOffers(rows, minQ) {
+    const q = Number(minQ) || 0;
+    return (rows || []).filter(function (r) { return r.price > 0 && r.inStock !== 0; }).map(function (r) {
+      return Object.assign({}, r, { meets: q <= 0 || (r.quality > 0 && r.quality >= q), url: r.slug ? LISTING_URL + encodeURIComponent(r.slug) + '/' : '' });
+    }).sort(function (a, b) { return (b.meets - a.meets) || a.price - b.price; });
+  }
+
+  // ---- Cost to craft from the player market (Amr 2026-12-19; his UEX pricing guide): per material, other players'
+  // UEX listings near the quality needed give a min / average / max price, and amount x price is the cost range.
+  // Asks (active sell) and sold-outs (the nearest thing to a sale price) make the range; buy orders (the low side)
+  // are used only when there is nothing else. Left out: prices of 0 (negotiable) or 1 (trade offers), other
+  // currencies, units that can't be converted, titles naming several qualities, listings older than maxAgeDays,
+  // and outliers (over 4x off the median). Quality: only listings in the needed quality's tier (5xx, 6xx, 7xx, 8xx,
+  // 900-949, 950-1000); another tier's listings are never used as they are (Amr 2026-12-19: a 5xx recipe was costed
+  // from Q892 Borase and Q858 Tungsten). With none in the tier, the price is estimated from a curve across the
+  // tiers that have listings (see below).
+  const DAY_MS = 86400000;
+  /** The quality tier a quality falls in: [lo, hi] (5xx = 500-599; 900-949 and 950-1000 are separate tiers). */
+  function qTier(q) { return q >= 950 ? [950, 1000] : q >= 900 ? [900, 949] : [Math.floor(q / 100) * 100, Math.floor(q / 100) * 100 + 99]; }
+  /** Price multiplier to the blueprint's unit ('scu' or 'unit') from a listing's unit, or null when it can't be pinned. */
+  function unitFactor(listingUnit, needUnit) {
+    const u = String(listingUnit || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (needUnit === 'unit') return u === 'unit' || u === 'un' || u === 'units' || u === 'piece' || u === 'pc' ? 1 : null;
+    if (u === 'scu') return 1;
+    if (u === 'cscu') return 100;
+    if (u === 'mscu') return 1000;
+    return null;
+  }
+  const multiQuality = function (t) { return (String(t || '').match(/\bq\s?\d{3,4}\b|\b\d{3,4}\s?q\b/gi) || []).length > 1 && !/\bq\s?\d{3,4}\s?-\s?\d{3,4}\b/i.test(t); };
+  const med = function (a) { const s = a.slice().sort(function (x, y) { return x - y; }), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : null; };
+  function stats(list) {
+    if (!list.length) return null;
+    let use = list;
+    if (list.length >= 3) { const m = med(list.map(function (o) { return o.p; })); use = list.filter(function (o) { return o.p >= m / 4 && o.p <= m * 4; }); }
+    const ps = use.map(function (o) { return o.p; });
+    return { min: Math.min.apply(null, ps), max: Math.max.apply(null, ps), avg: ps.reduce(function (s, p) { return s + p; }, 0) / ps.length, median: med(ps),
+      q: use.reduce(function (s, o) { return s + o.q; }, 0) / use.length, asks: use.filter(function (o) { return o.kind === 'ask'; }).length,
+      sold: use.filter(function (o) { return o.kind === 'sold'; }).length, bids: use.filter(function (o) { return o.kind === 'bid'; }).length, dropped: list.length - use.length };
+  }
+  /** rows from market:materialPrices -> { min, avg, max, median, n, asks, sold, bids, basis, note } per unit of `unit`
+   *  at quality q (0 = any), or { none: reason }. opts = { now, maxAgeDays (30) }. */
+  function matPrice(rows, q, unit, opts) {
+    const o = opts || {}, now = o.now || Date.now(), maxAge = (o.maxAgeDays == null ? 30 : o.maxAgeDays) * DAY_MS, need = Number(q) || 0;
+    const all = [];
+    (rows || []).forEach(function (r) {
+      if (!(r.price > 1) || (r.currency && r.currency !== 'UEC') || multiQuality(r.title)) return;
+      if (r.updated && now - r.updated > maxAge) return;
+      const f = unitFactor(r.unit, unit); if (f == null) return;
+      all.push({ p: r.price * f, q: Number(r.quality) || 0, kind: r.op === 'buy' ? 'bid' : r.soldOut ? 'sold' : 'ask' });
+    });
+    if (!all.length) return { none: 'no usable UEX listings' };
+    const sell = all.filter(function (x) { return x.kind !== 'bid'; });
+    const pool = sell.length ? sell : all, bidsOnly = !sell.length;
+    const out = function (s, basis, note) { return Object.assign(s, { n: s.asks + s.sold + s.bids, basis: basis, note: (bidsOnly ? 'buy orders only (low side). ' : '') + (note || '') }); };
+    if (need <= 0) return out(stats(pool), 'direct', 'any quality');
+    const rated = pool.filter(function (x) { return x.q > 0; });
+    const tier = qTier(need), tierName = tier[0] >= 900 ? tier[0] + '-' + tier[1] : String(tier[0]).slice(0, 1) + 'xx';
+    const at = rated.filter(function (x) { return x.q >= tier[0] && x.q <= tier[1]; });
+    if (at.length) return out(stats(at), 'direct', 'listings at Q' + tier[0] + '-' + tier[1]);
+    // No listing in the tier (Amr 2026-12-19): a curve through the tiers that have listings. Each listed tier is a
+    // point (its listings' mean quality; its min, average and max price). Between two listed tiers the curve runs
+    // straight in log price from one to the next; outside them it carries on from the nearest listed tier with the
+    // slope of a least-squares line in log price through all of them (weighted by listing count). It is read at
+    // the start of the needed tier. Needs two tiers and prices that rise with quality; otherwise there is no price.
+    const groups = {};
+    rated.forEach(function (x) { const t = qTier(x.q)[0]; (groups[t] = groups[t] || []).push(x); });
+    const pts = Object.keys(groups).map(function (k) { return stats(groups[k]); }).sort(function (x, y) { return x.q - y.q; });
+    const lo = rated.length ? Math.min.apply(null, rated.map(function (x) { return x.q; })) : 0;
+    const hi = rated.length ? Math.max.apply(null, rated.map(function (x) { return x.q; })) : 0;
+    if (pts.length < 2) return { none: 'nothing listed at ' + tierName + (rated.length ? ' and only one tier listed (Q' + lo + (hi > lo ? '-' + hi : '') + '), too little for a curve' : '') };
+    let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+    pts.forEach(function (g) { const w = g.asks + g.sold + g.bids; sw += w; sx += w * g.q; sy += w * Math.log(g.avg); });
+    const mx = sx / sw, my = sy / sw;
+    pts.forEach(function (g) { const w = g.asks + g.sold + g.bids; sxx += w * (g.q - mx) * (g.q - mx); sxy += w * (g.q - mx) * (Math.log(g.avg) - my); });
+    const k = sxx > 0 ? sxy / sxx : 0;
+    if (!(k > 0)) return { none: 'nothing listed at ' + tierName + ', and prices across the listed tiers (Q' + lo + '-' + hi + ') do not rise with quality, so no curve' };
+    const x = tier[0], up = pts.filter(function (g) { return g.q > x; })[0], dn = pts.filter(function (g) { return g.q < x; }).pop();
+    let est, how;
+    if (up && dn) {
+      const t = (x - dn.q) / (up.q - dn.q), lerp = function (key) { return Math.exp(Math.log(dn[key]) + t * (Math.log(up[key]) - Math.log(dn[key]))); };
+      est = { min: lerp('min'), avg: lerp('avg'), max: lerp('max') };
+      how = 'between the Q' + Math.round(dn.q) + ' and Q' + Math.round(up.q) + ' tiers';
+    } else {
+      const g = up || dn, f = Math.exp(k * (x - g.q));
+      est = { min: g.min * f, avg: g.avg * f, max: g.max * f };
+      how = 'from the Q' + Math.round(g.q) + ' tier along the curve\u2019s slope';
+    }
+    const sum = function (key) { return pts.reduce(function (s2, g) { return s2 + g[key]; }, 0); };
+    return out(Object.assign(est, { median: est.avg, q: x, asks: sum('asks'), sold: sum('sold'), bids: sum('bids'), dropped: sum('dropped') }), 'curve',
+      'estimated: nothing listed at ' + tierName + ', read off a price curve through ' + pts.length + ' tiers listed at Q' + lo + '-' + hi + ', ' + how +
+      ' (about +' + Math.round((Math.exp(k * 100) - 1) * 100) + '% per 100 quality)');
+  }
+  /** Key of a Materials needed row in the prices map: material, quality and unit. */
+  const matKey = function (r) { return r.material + '|' + (Number(r.q) || 0) + '|' + (r.unit || 'scu'); };
+  /** Materials needed rows + { matKey(row): matPrice result } -> rows with minCost/avgCost/maxCost (null when no price)
+   *  and totals { min, avg, max, complete }. */
+  function matCosts(rows, prices) {
+    const tot = { min: 0, avg: 0, max: 0, complete: true };
+    const out = (rows || []).map(function (r) {
+      const p = prices && prices[matKey(r)];
+      if (!p || p.none || !(r.quantity > 0)) { tot.complete = false; return Object.assign({}, r, { price: p || null, minCost: null, avgCost: null, maxCost: null }); }
+      const c = { minCost: Math.round(r.quantity * p.min), avgCost: Math.round(r.quantity * p.avg), maxCost: Math.round(r.quantity * p.max) };
+      tot.min += c.minCost; tot.avg += c.avgCost; tot.max += c.maxCost;
+      return Object.assign({}, r, { price: p }, c);
+    });
+    return { rows: out, total: tot };
+  }
+
+  // ---- Sale agreement on invoices (Amr 2026-12-25; his terms, condensed because he wants it as short as possible):
+  // added under the total when an item is made to order.
+  const SALE_AGREEMENT = [
+    'This item will be crafted to order. Reply "I agree" to accept:',
+    '* Pick it up where it is crafted and pay the invoice price above.',
+    '* If you don\'t pick it up, it will be sold to someone else and you will get a 1-star review. To avoid this, stay in touch or pre-pay before it is crafted.',
+    '* This invoice is not a guarantee. I have the materials now, but orders go to whoever can meet first and may use them up. If so, you can end the deal or wait until I have more.',
+  ].join('\n');
+  /** Is an order line still to be crafted? Its listing decides (crafted, and not immediate / ready for pickup); a
+   *  line without a listing counts when a blueprint makes it. */
+  function toBeCrafted(listing, hasBlueprint) {
+    if (!listing) return !!hasBlueprint;
+    return listing.source === 'crafted' && ['immediate', 'ready_pickup'].indexOf(listing.availability || 'immediate') < 0;
+  }
+  function withAgreement(invoice, crafted) { return crafted ? invoice + '\n\n' + SALE_AGREEMENT : invoice; }
+
+  // ---- Requisition list (Amr 2026-12-11): every material needed to craft the orders of all open deals that have one
+  // (an order = at least one line in the deal's Order card). Rows come from crafting.orderMaterials; these helpers add
+  // the cost estimate and turn the rows into the shown and exported table, limited to the columns the user ticked.
+  const REQ_COLUMNS = [
+    { key: 'material', label: 'Material', fixed: true },
+    { key: 'quality', label: 'Quality' },
+    { key: 'amount', label: 'Amount' },
+    { key: 'cost', label: 'Est. cost' },
+    { key: 'for', label: 'For' },
+    { key: 'source', label: 'Source button', screenOnly: true },
+  ];
+  /** Ticked columns: saved keys (unknown ones dropped), Material always first; null/empty saved = all columns. */
+  function reqColumns(saved) {
+    const want = Array.isArray(saved) && saved.length ? saved : REQ_COLUMNS.map(function (c) { return c.key; });
+    return REQ_COLUMNS.filter(function (c) { return c.fixed || want.indexOf(c.key) >= 0; }).map(function (c) { return c.key; });
+  }
+  /** Adds `cost` to each requisition row: amount x price per SCU / chance the mineral rolls at or above the quality
+   *  needed, the Production cost formula (V = core/valuation, prices = { uex, own }). null when no price is known
+   *  (count-based ingredients need your own price). Returns { rows, total, complete }. */
+  function reqCosts(rows, prices, V) {
+    let total = 0, complete = true;
+    const out = (rows || []).map(function (r) {
+      const p = V.materialPrice(r.material, prices, r.unit), odds = Math.max(V.pAtLeast(r.material, r.q), 1e-6);
+      const cost = r.quantity > 0 && p.price != null ? Math.round(r.quantity * p.price / odds) : null;
+      if (cost == null) complete = false; else total += cost;
+      return Object.assign({}, r, { cost: cost, priceSource: p.source });
+    });
+    return { rows: out, total: total, complete: complete };
+  }
+  const reqQ = function (q) { return q > 0 ? 'Q' + q + '+' : 'any'; };
+  /** The requisition as a grid for Copy / Save CSV: a header row, one row per material and a total row when the cost
+   *  column is on. Amount is split into the number and its unit (SCU or units) so a spreadsheet can add it up.
+   *  The Source button column is screen-only. */
+  function reqExport(rows, cols, total) {
+    const on = function (k) { return cols.indexOf(k) >= 0; };
+    const head = ['Material'];
+    if (on('quality')) head.push('Quality');
+    if (on('amount')) head.push('Amount', 'Unit');
+    if (on('cost')) head.push('Est. cost (aUEC)');
+    if (on('for')) head.push('For');
+    const out = [head];
+    (rows || []).forEach(function (r) {
+      const row = [r.material];
+      if (on('quality')) row.push(reqQ(r.q));
+      if (on('amount')) row.push(r.quantity, r.unit === 'unit' ? 'units' : 'SCU');
+      if (on('cost')) row.push(r.cost == null ? '' : r.cost);
+      if (on('for')) row.push((r.items || []).join(', '));
+      out.push(row);
+    });
+    if (on('cost') && rows && rows.length) {
+      const t = ['Total']; while (t.length < head.length) t.push('');
+      t[head.indexOf('Est. cost (aUEC)')] = total || 0;
+      out.push(t);
+    }
+    return out;
+  }
+  /** Tab-separated text of reqExport, for Copy (pastes into a spreadsheet as columns). */
+  function reqText(grid) { return grid.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n'); }
+
+  return { SALE_AGREEMENT, toBeCrafted, withAgreement, matPrice, matCosts, matKey, unitFactor, REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
 });

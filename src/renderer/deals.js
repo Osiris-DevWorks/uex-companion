@@ -12,10 +12,23 @@
   // UEX never closes a deal nobody finished, so years of dead ones count as open. Messages are read in the
   // background only for deals with activity in the last ACTIVE_DAYS; older ones load when you open them.
   const ACTIVE_DAYS = 30;
-  let selected = null, running = null, listing = null, timer = null, filter = 'all', showOld = false, showHidden = false;
+  let selected = null, running = null, listing = null, timer = null, filter = 'all', showOld = false, showHidden = false, who = '';
+  // List order (Amr 2026-12-04): 'turn' (your turn first, the default), 'order-new' / 'order-old' (order date: when the
+  // first item went on the deal's order; deals without an order last), 'activity' (newest activity first).
+  let sortBy = (function () { try { return localStorage.getItem('uex.dealSort') || 'turn'; } catch (e) { return 'turn'; } })();
   const active = function (d) { return Date.now() - d.modified < ACTIVE_DAYS * 86400000; };
   /** Redraws the tab when it is showing and you are not typing a reply. */
-  function redraw() { if (S.view === 'deals' && !document.querySelector('.dealchat textarea:focus, .dealchat input:focus, .dealchat select:focus')) S.nav('deals'); }
+  // Scroll positions survive redraws (Amr 2026-12-04: background message loading and the 30 s / 1 min refreshes
+  // rebuilt the tab and threw him back to the top while he read a deal).
+  let keptScroll = null, threadScroll = null;
+  const scrollOf = function () {
+    const p = document.querySelector('#main .pane'), l = document.querySelector('.deallist');
+    return p ? { pane: p.scrollTop, list: l ? l.scrollTop : 0 } : null;
+  };
+  function redraw() {
+    if (S.view !== 'deals' || document.querySelector('.dealchat textarea:focus, .dealchat input:focus, .dealchat select:focus, .dealsearch:focus')) return;
+    keptScroll = scrollOf(); S.nav('deals');
+  }
   // Unsent replies, per deal, kept in localStorage so they survive switching deals or tabs, refreshes and restarts.
   const DRAFT_KEY = 'uex.dealDrafts';
   // Hidden deals (Amr 2026-12-02): hide a deal for a while; it comes back when the time is up, or sooner when the
@@ -39,9 +52,37 @@
     return x.until;
   }
   const shown = function (d) { return !hiddenUntil(d); };
-  /** inbox rows: a deal counts once it has at least one real message (events alone do not); older deals whose
-   *  messages are not read yet stay listed (they load when opened). */
-  const hasMessages = function (r) { return r.turn === 'you' || r.turn === 'them' || (r.turn == null && !active(r)); };
+  // Marked read (Amr 2026-12-09): hides "Your turn" on a deal until the other side writes again. Kept in localStorage
+  // as { id: time of their last message when marked }, so it survives restarts; core inbox() compares against it.
+  const READ_KEY = 'uex.dealRead';
+  function readMarks() { try { return JSON.parse(localStorage.getItem(READ_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function setRead(id, at) {
+    const all = readMarks();
+    if (at) all[id] = at; else delete all[id];
+    const open = {}; state().rows.forEach(function (d) { open[d.id] = true; });
+    Object.keys(all).forEach(function (k) { if (state().rows.length && !open[k]) delete all[k]; }); // closed deals
+    try { localStorage.setItem(READ_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ }
+  }
+  /** inbox rows: a deal counts only once it has at least one real message (events alone do not). Negotiations
+   *  someone opened without writing are left out entirely, as on UEX (Amr 2026-12-04); older deals are read in the
+   *  background when "Show … with no activity" is ticked (loadOld). */
+  const hasMessages = function (r) { return r.turn === 'you' || r.turn === 'them' || r.turn === 'read'; };
+  let oldLoading = null;
+  /** Reads the messages of older deals not read yet, redrawing as they arrive. */
+  function loadOld() {
+    if (oldLoading) return oldLoading;
+    const st = state();
+    oldLoading = (async function () {
+      const todo = st.rows.filter(function (d) { return !active(d) && !st.msgs[d.id]; });
+      st.oldLoading = todo.length;
+      for (let i = 0; i < todo.length; i++) {
+        await loadMessages(todo[i]);
+        st.oldLoading = todo.length - i - 1;
+        if (i % 3 === 2 || !st.oldLoading) redraw();
+      }
+    })().catch(function (e) { ui.logError('deals:loadOld', e); }).finally(function () { oldLoading = null; st.oldLoading = 0; });
+    return oldLoading;
+  }
   function draft(id, text) {
     let all = {}; try { all = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {}; } catch (e) { all = {}; }
     if (text === undefined) return all[id] || '';
@@ -67,7 +108,10 @@
     running = (async function () {
       const r = await bridge.negotiations({});
       if (!r.ok) { st.error = r.error; st.at = st.at || Date.now(); done(st); return; }
-      st.error = ''; st.rows = D.openDeals(r.data); st.at = Date.now();
+      let rows = D.openDeals(r.data);
+      const g = await bridge.dealListingsGone({ ids: rows.map(function (d) { return d.idListing; }) });
+      if (g.ok) rows = D.withoutGone(rows, g.data); // deals on deleted listings, hidden as on UEX
+      st.error = ''; st.rows = rows; st.at = Date.now();
       const open = {}; st.rows.forEach(function (d) { open[d.id] = true; });
       Object.keys(st.msgs).forEach(function (k) { if (!open[k]) { delete st.msgs[k]; delete st.seen[k]; } });
       done(st);
@@ -88,7 +132,7 @@
   /** The nav button shows how many deals wait on your reply. */
   function badge() {
     const b = document.querySelector('.navbtn[data-view="deals"]'); if (!b) return;
-    const st = state(), n = D.inbox(st.rows.filter(active).filter(shown), st.msgs).filter(function (d) { return d.turn === 'you'; }).length;
+    const st = state(), n = D.inbox(st.rows.filter(active).filter(shown), st.msgs, readMarks()).filter(function (d) { return d.turn === 'you'; }).length;
     let c = b.querySelector('.navcount');
     if (!n) { if (c) c.remove(); return; }
     if (!c) { c = h('span', { class: 'navcount' }); b.appendChild(c); }
@@ -246,7 +290,7 @@
     return Math.round(s / 86400) + ' d ago';
   };
   const money = function (v, cur) { return v ? ui.fmt(v) + ' ' + (cur === 'UEC' || !cur ? 'aUEC' : cur) : ''; };
-  const TURN = { you: ['Your turn', 'warn'], new: ['New, no messages', 'warn'], them: ['Waiting on them', ''] };
+  const TURN = { you: ['Your turn', 'warn'], new: ['New, no messages', 'warn'], them: ['Waiting on them', ''], read: ['Read', ''] };
 
   async function view(main) {
     const pane = h('div', { class: 'pane' });
@@ -265,13 +309,36 @@
     draw();
 
     function draw() {
+      const keep = keptScroll || (pane.isConnected ? { pane: pane.scrollTop, list: (pane.querySelector('.deallist') || {}).scrollTop || 0 } : null);
+      keptScroll = null;
+      build();
+      if (keep) {
+        const restore = function () { pane.scrollTop = keep.pane; const l = pane.querySelector('.deallist'); if (l) l.scrollTop = keep.list; };
+        restore(); requestAnimationFrame(restore);
+      }
+    }
+    function build() {
       pane.textContent = '';
       const all = st.rows.filter(function (d) { return filter === 'all' || d.role === filter; });
-      const old = all.filter(function (d) { return !active(d); }).length;
+      // Older deals known to have no real message are not counted (they never show).
+      const old = all.filter(function (d) { const t = st.msgs[d.id] ? D.turn(st.msgs[d.id]) : null; return !active(d) && t !== 'new'; }).length;
+      if (showOld && st.rows.some(function (d) { return !active(d) && !st.msgs[d.id]; })) loadOld();
       const visible = showOld ? all : all.filter(active);
       const hidden = visible.filter(function (d) { return !shown(d); }).length;
       // Deals nobody has written in yet are left out (Amr 2026-12-02); recent ones appear once their messages are read.
-      const rows = D.inbox(showHidden ? visible : visible.filter(shown), st.msgs).filter(hasMessages);
+      // Search by the other side's name or username (Amr 2026-12-04).
+      const whoL = who.trim().toLowerCase();
+      const rows = D.inbox(showHidden ? visible : visible.filter(shown), st.msgs, readMarks()).filter(hasMessages)
+        .filter(function (d) { return !whoL || (d.other + ' ' + d.otherUsername).toLowerCase().indexOf(whoL) >= 0; });
+      if (sortBy !== 'turn') {
+        const od = function (d) { const o = orderOf(d.id); return o.lines.length ? o.createdAt || 0 : 0; };
+        rows.sort(function (a, b) {
+          if (sortBy === 'activity') return b.modified - a.modified;
+          const x = od(a), y = od(b);
+          if (!x !== !y) return x ? -1 : 1; // deals with an order first
+          return (sortBy === 'order-old' ? x - y : y - x) || b.modified - a.modified;
+        });
+      }
       const waiting = rows.filter(function (d) { return d.turn === 'you'; }).length;
       const refreshBtn = h('button', { class: 'b sm', text: 'Refresh', onclick: async function () {
         refreshBtn.disabled = true; refreshBtn.textContent = 'Refreshing…'; await refresh(); if (S.view === 'deals') draw();
@@ -279,21 +346,35 @@
       const onRules = rules().filter(function (r) { return r.enabled; }).length;
       const autoBtn = h('button', { class: 'b sm', text: 'Auto-responses' + (onRules ? ' (' + onRules + ' on)' : '') + '…', title: 'Messages sent for you when a deal goes quiet',
         onclick: function () { rulesDialog(function () { if (S.view === 'deals') draw(); }); } });
+      const nOrdered = st.rows.filter(function (d) { return orderOf(d.id).lines.length; }).length;
+      const reqBtn = h('button', { class: 'b sm', text: 'Requisition list…', title: 'Every material needed to craft the orders of your open deals (' + nOrdered + ' with an order)',
+        onclick: function () { requisitionDialog(); } });
       const roleSel = h('select', { onchange: function () { filter = roleSel.value; draw(); } },
         [['all', 'Selling and buying'], ['seller', 'Selling'], ['buyer', 'Buying']].map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
       roleSel.value = filter;
+      const sortSel = h('select', { title: 'Order of the deal list', onchange: function () {
+        sortBy = sortSel.value; try { localStorage.setItem('uex.dealSort', sortBy); } catch (e) { /* ignore */ } draw();
+      } }, [['turn', 'Sort: your turn first'], ['order-new', 'Sort: order date, newest'], ['order-old', 'Sort: order date, oldest'], ['activity', 'Sort: last activity']]
+        .map(function (x) { return h('option', { value: x[0], text: x[1] }); }));
+      sortSel.value = sortBy;
       const oldChk = h('label', { class: 'chk small', title: 'UEX keeps a deal open until someone closes or aborts it, so old unfinished ones pile up.' },
         h('input', { type: 'checkbox', checked: showOld, onchange: function (e) { showOld = e.currentTarget.checked; draw(); } }),
         'Show ' + old + ' with no activity for ' + ACTIVE_DAYS + '+ days');
       const hidChk = h('label', { class: 'chk small', title: 'Deals you hid for a while. A hidden deal comes back when its time is up or when the other side writes.' },
         h('input', { type: 'checkbox', checked: showHidden, onchange: function (e) { showHidden = e.currentTarget.checked; draw(); } }),
         'Show hidden (' + hidden + ')');
+      const searchIn = h('input', { type: 'search', class: 'dealsearch', placeholder: 'Search by username…', value: who, title: 'Show only deals with this person (name or username)' });
+      searchIn.addEventListener('input', function () {
+        who = searchIn.value; const at = searchIn.selectionStart; draw();
+        const n = pane.querySelector('.dealsearch'); if (n) { n.focus(); try { n.setSelectionRange(at, at); } catch (e) { /* ignore */ } }
+      });
       pane.appendChild(h('div', { class: 'row dealhead' }, h('h1', { text: 'Deals' }),
-        h('span', { class: 'small muted', text: rows.length + ' open, ' + waiting + ' waiting on you' + (st.at ? ' · updated ' + new Date(st.at).toLocaleTimeString() : '') + (st.loading ? ' · reading messages (' + st.loading + ' left)…' : '') }),
-        h('div', { class: 'spacer' }), hidChk, old ? oldChk : null, roleSel, refreshBtn, autoBtn, ui.link('All deals on UEX', D.INBOX_URL)));
+        h('span', { class: 'small muted', text: rows.length + ' open, ' + waiting + ' waiting on you' + (st.at ? ' · updated ' + new Date(st.at).toLocaleTimeString() : '') + (st.loading ? ' · reading messages (' + st.loading + ' left)…' : '') + (showOld && st.oldLoading ? ' · reading older deals (' + st.oldLoading + ' left)…' : '') }),
+        h('div', { class: 'spacer' }), searchIn, hidChk, old ? oldChk : null, roleSel, sortSel, refreshBtn, autoBtn, reqBtn, ui.link('All deals on UEX', D.INBOX_URL)));
       if (st.error) pane.appendChild(h('div', { class: 'card bad', text: 'Could not read your deals: ' + st.error }));
       pane.appendChild(h('p', { class: 'small muted', text: 'Replies are sent from here. Accepting, closing a deal and entering the deal value happen on the UEX website: use Open chat on UEX.' }));
-      if (!rows.length) { pane.appendChild(h('div', { class: 'card muted', text: st.loading ? 'Reading messages from UEX…' : hidden && !showHidden ? 'No deals to show (' + hidden + ' hidden).' : old && !showOld ? 'No deals with activity in the last ' + ACTIVE_DAYS + ' days.' : 'No open deals.' })); return; }
+      if (!rows.length && whoL) { pane.appendChild(h('div', { class: 'card muted', text: 'No deals shown with anyone matching "' + who.trim() + '".' + (hidden && !showHidden ? ' Hidden deals are not searched until you tick Show hidden.' : '') })); return; }
+      if (!rows.length) { pane.appendChild(h('div', { class: 'card muted', text: st.loading || (showOld && st.oldLoading) ? 'Reading messages from UEX…' : hidden && !showHidden ? 'No deals to show (' + hidden + ' hidden).' : old && !showOld ? 'No deals with activity in the last ' + ACTIVE_DAYS + ' days.' : 'No open deals.' })); return; }
       if (!selected || !rows.some(function (d) { return d.id === selected; })) selected = rows[0].id;
       const list = h('div', { class: 'deallist' });
       rows.forEach(function (d) {
@@ -303,13 +384,23 @@
           h('div', { class: 'row' }, h('b', { text: L.stripQualitySuffix(d.title) || 'Listing #' + d.idListing }), h('div', { class: 'spacer' }),
             d.unread ? h('span', { class: 'badge bad', text: d.unread + ' unread' }) : null,
             draft(d.id) ? h('span', { class: 'badge', text: 'Draft' }) : null,
+            orderOf(d.id).lines.length ? h('span', { class: 'badge ok', text: 'Order ' + new Date(orderOf(d.id).createdAt).toLocaleDateString(), title: 'Order started ' + new Date(orderOf(d.id).createdAt).toLocaleString() + ' (' + orderOf(d.id).lines.length + ' line(s))' }) : null,
             hiddenUntil(d) ? h('span', { class: 'badge', text: 'Hidden', title: 'Hidden until ' + new Date(hiddenUntil(d)).toLocaleString() }) : null,
             t[0] ? h('span', { class: 'badge ' + t[1], text: t[0] }) : null),
           h('div', { class: 'small muted' }, (d.role === 'seller' ? 'Buyer ' : 'Seller ') + d.other + ' · ' + money(d.price, d.currency) + ' · ' + ago(d.modified)),
           snippet ? h('div', { class: 'small snippet', text: snippet.length > 120 ? snippet.slice(0, 117) + '…' : snippet }) : null));
       });
       const d = rows.find(function (x) { return x.id === selected; });
-      pane.appendChild(h('div', { class: 'dealsgrid' }, list, chat(d)));
+      // Close List (Amr 2026-12-04): under the deals, a plain link to each deal whose last message is yours and has
+      // had no reply for over 3 days, so they can be closed on UEX in one pass. Uses the deals shown above.
+      const toClose = D.closeList(rows, st.msgs, 3);
+      const closeBox = toClose.length ? h('div', { class: 'card closelist' },
+        h('h3', { text: 'Close List (' + toClose.length + ')', title: 'Deals where your last message has had no reply for over 3 days. Each link opens the chat on UEX, where the deal is closed.' }),
+        h('ol', {}, toClose.map(function (x) {
+          return h('li', {}, ui.link(x.deal.other + ': ' + (L.stripQualitySuffix(x.deal.title) || 'Listing #' + x.deal.idListing), D.chatUrl(x.deal)),
+            h('span', { class: 'small muted', text: ' ' + ago(x.since) }));
+        }))) : null;
+      pane.appendChild(h('div', { class: 'dealsgrid' }, h('div', { class: 'dealcol' }, list, closeBox), chat(d)));
     }
 
     /** "Hide for…" while shown; "Hidden until … · Unhide" while hidden. */
@@ -323,6 +414,15 @@
       return sel;
     }
 
+    /** "Mark as read" while it is your turn; "Mark as unread" once marked. The mark lifts by itself when they write. */
+    function readControl(d) {
+      if (d.turn === 'read') return h('button', { class: 'b sm', text: 'Mark as unread', title: 'Show "Your turn" on this deal again',
+        onclick: function () { setRead(d.id, 0); badge(); draw(); } });
+      if (d.turn !== 'you' || !st.msgs[d.id]) return null;
+      return h('button', { class: 'b sm', text: 'Mark as read', title: 'Drop "Your turn" from this deal until ' + d.other + ' writes again',
+        onclick: function () { setRead(d.id, D.lastTheirsAt(st.msgs[d.id])); badge(); draw(); } });
+    }
+
     function chat(d) {
       const msgs = st.msgs[d.id] || [];
       const l = D.listingFor(d, S.listings);
@@ -333,8 +433,8 @@
         h('div', { class: 'small muted', text: (d.role === 'seller' ? 'Buyer: ' : 'Seller: ') + d.other + (d.otherUsername && d.otherUsername !== d.other ? ' (' + d.otherUsername + ')' : '') +
           ' · asking ' + money(d.price, d.currency) + (d.unit ? ' per ' + d.unit : '') + ' when it started · opened ' + new Date(d.opened).toLocaleString() }),
         h('div', { class: 'row' }, ui.link('Open chat on UEX', D.chatUrl(d)), D.listingUrl(d) ? ui.link('Listing on UEX', D.listingUrl(d)) : null,
-          l ? h('button', { class: 'b sm', text: 'Open listing in the app', onclick: function () { S.selectedId = l.id; S.nav(L.isLive(l) ? 'live' : 'listings'); } }) : null,
-          h('div', { class: 'spacer' }), hideControl(d)),
+          l ? h('button', { class: 'b sm', text: 'Open listing in the app', onclick: function () { S.selectedId = l.id; S.nav(L.isLive(l) ? 'live' : 'manual'); } }) : null,
+          h('div', { class: 'spacer' }), readControl(d), hideControl(d)),
         (function () {
           const a = lastAuto(d); if (!a || a.skipped) return null;
           return h('div', { class: 'small ' + (a.ok === false ? 'bad' : 'muted'), text: 'Auto-response "' + (a.rule || 'rule') + '" ' + (a.ok === false ? 'failed ' + ago(a.at) + ': ' + (a.error || '') : 'sent ' + ago(a.at)) });
@@ -355,7 +455,11 @@
           h('div', { class: 'msgtext', text: m.text })));
       });
       box.appendChild(thread);
-      setTimeout(function () { thread.scrollTop = thread.scrollHeight; }, 0);
+      // Jump to the newest message only for a newly opened deal or a new message; otherwise keep where you were.
+      const tk = d.id + ':' + msgs.length, prevT = threadScroll;
+      setTimeout(function () { thread.scrollTop = prevT && prevT.key === tk && prevT.top != null ? prevT.top : thread.scrollHeight; }, 0);
+      thread.addEventListener('scroll', function () { threadScroll = { key: tk, top: thread.scrollTop }; });
+      threadScroll = { key: tk, top: null };
 
       const ta = h('textarea', { rows: 3, placeholder: 'Reply to ' + d.other + '…' });
       ta.value = draft(d.id);
@@ -400,7 +504,12 @@
   const ORDER_KEY = 'uex.dealOrders';
   function orderOf(id, o) {
     let all = {}; try { all = JSON.parse(localStorage.getItem(ORDER_KEY) || '{}') || {}; } catch (e) { all = {}; }
-    if (o === undefined) return all[id] || { lines: [], discountPct: 0 };
+    if (o === undefined) {
+      const x = all[id] || { lines: [], discountPct: 0 };
+      // Order date (v1.9.26): when its first line was added. Orders made before then get the time they are first seen.
+      if (x.lines.length && !x.createdAt) { x.createdAt = Date.now(); try { localStorage.setItem(ORDER_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ } }
+      return x;
+    }
     if (o.lines.length || Number(o.discountPct)) all[id] = o; else delete all[id];
     try { localStorage.setItem(ORDER_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ }
     return o;
@@ -422,11 +531,33 @@
   function invoiceText(o) {
     const t = totals(o);
     const lines = o.lines.map(function (x) {
-      return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 ? ', ' + x.bandLabel : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
+      return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 ? ', ' + P.tierText(x.bandLabel) : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
         ': ' + ui.fmt(x.price) + ' each = ' + ui.fmt(lineTotal(x)) + ' aUEC';
     });
     return ['Invoice'].concat(lines, [''], t.pct ? ['Subtotal: ' + ui.fmt(t.sub) + ' aUEC', 'Discount (' + t.pct + '%): -' + ui.fmt(t.off) + ' aUEC'] : [],
       ['Total: ' + ui.fmt(t.total) + ' aUEC']).join('\n');
+  }
+  /** The invoice as sent: with the sale agreement (Amr 2026-12-25) when you are selling and any line is still to be
+   *  crafted. A line without a listing is looked up as a blueprint, owned ones first; if that fails, a toast says so. */
+  async function fullInvoice(d, o) {
+    const text = invoiceText(o);
+    if (d.role !== 'seller') return text;
+    const owned = S.blueprintScan && !S.blueprintScan.error ? S.blueprintScan.rows || [] : [];
+    const unchecked = [];
+    const crafted = await Promise.all(o.lines.map(async function (x) {
+      const l = x.listingId ? S.listings.find(function (y) { return y.id === x.listingId; }) : null;
+      if (l) return D.toBeCrafted(l);
+      const name = String(x.name).toLowerCase();
+      if (owned.some(function (r) { return String(r.name).toLowerCase() === name; })) return D.toBeCrafted(null, true);
+      try {
+        const r = await market.craftByName(x.name);
+        if (!r.craft && /failed/.test(r.why || '')) unchecked.push(x.name);
+        return D.toBeCrafted(null, !!r.craft);
+      } catch (e) { unchecked.push(x.name); return false; }
+    }));
+    const any = crafted.some(Boolean);
+    if (!any && unchecked.length) ui.toast('No sale agreement added: could not check whether ' + unchecked.join(', ') + ' is crafted.', 'err');
+    return D.withAgreement(text, any);
   }
 
   function orderCard(d, dealListing, ta, sendText) {
@@ -503,6 +634,7 @@
         if (!pick) { search.focus(); return; }
         const b = bandsFor(pick).find(function (x) { return String(x.band) === bSel.value; });
         const l = pick.listing;
+        if (!o.lines.length || !o.createdAt) o.createdAt = o.createdAt && o.lines.length ? o.createdAt : Date.now();
         o.lines.push({ listingId: l ? l.id : null, name: pick.name, band: b ? b.band : -1, bandLabel: b ? b.label : '', unit: (l && l.unit) || 'unit', q: lineQ({ listingId: l ? l.id : null, band: b ? b.band : -1 }),
           qty: Math.max(1, Math.round(Number(qty.value) || 1)), price: Math.max(0, Number(priceIn.value) || 0) });
         save(); draw();
@@ -531,21 +663,27 @@
             pr.addEventListener('input', function () { x.price = Math.max(0, Number(pr.value) || 0); upd(); });
             return h('tr', {}, h('td', { text: x.name + (x.unit && x.unit !== 'unit' ? ' (' + x.unit + ')' : '') }), h('td', { text: x.band >= 0 ? x.bandLabel : '' }),
               h('td', {}, q), h('td', {}, pr), lt,
-              h('td', {}, h('button', { class: 'b sm', text: '✕', title: 'Remove', onclick: function () { o.lines.splice(i, 1); save(); draw(); } })));
+              h('td', { class: 'nowrap' }, h('button', { class: 'b sm', text: 'Source materials', title: 'Find UEX listings of the materials this line needs', onclick: function () { sourceDialog(x); } }),
+                h('button', { class: 'b sm', text: '✕', title: 'Remove', onclick: function () { o.lines.splice(i, 1); save(); draw(); } })));
           })));
       }
       const disc = h('input', { type: 'number', min: 0, max: 100, step: 1, value: o.discountPct || 0, class: 'qty' });
       disc.addEventListener('input', function () { o.discountPct = Number(disc.value) || 0; save(); sum(); });
       card.appendChild(h('div', { class: 'row' }, h('label', { class: 'chk' }, 'Discount ', disc, ' %'), h('div', { class: 'spacer' }), sumEl));
-      const sendBtn = h('button', { class: 'b sm primary', text: 'Send invoice…', disabled: !o.lines.length, onclick: function () { sendText(invoiceText(o), sendBtn); } });
+      const sendBtn = h('button', { class: 'b sm primary', text: 'Send invoice…', disabled: !o.lines.length, onclick: async function () {
+        sendBtn.disabled = true; // the blueprint check can take a moment; no second click meanwhile
+        let text; try { text = await fullInvoice(d, o); } finally { sendBtn.disabled = false; }
+        sendText(text, sendBtn);
+      } });
       card.appendChild(h('div', { class: 'row' }, h('div', { class: 'spacer' }),
         o.lines.length ? h('button', { class: 'b sm', text: 'Clear order', onclick: async function () {
           if (!(await ui.confirmBox('Clear this order?', 'Removes every line and the discount for this deal.', 'Clear'))) return;
           o.lines = []; o.discountPct = 0; save(); draw();
         } }) : null,
-        h('button', { class: 'b sm', text: 'Copy', disabled: !o.lines.length, onclick: function () { ui.copy(invoiceText(o)); } }),
-        h('button', { class: 'b sm', text: 'Put in reply', disabled: !o.lines.length, title: 'Adds the invoice to the reply box to edit before sending', onclick: function () {
-          ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + invoiceText(o); draft(d.id, ta.value); ta.focus();
+        h('button', { class: 'b sm', text: 'Copy', disabled: !o.lines.length, onclick: async function () { ui.copy(await fullInvoice(d, o)); } }),
+        h('button', { class: 'b sm', text: 'Put in reply', disabled: !o.lines.length, title: 'Adds the invoice to the reply box to edit before sending', onclick: async function () {
+          const text = await fullInvoice(d, o);
+          ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + text; draft(d.id, ta.value); ta.focus();
         } }), sendBtn));
       const matsEl = h('div', { class: 'ordermats' });
       card.appendChild(matsEl);
@@ -562,13 +700,32 @@
           matsEl.textContent = '';
           matsEl.appendChild(h('h3', { text: 'Materials needed' }));
           if (rows.length) {
-            matsEl.appendChild(h('table', { class: 'ordertbl' },
-              h('tr', {}, ['Material', 'Quality', 'Amount', 'For'].map(function (t) { return h('th', { text: t }); })),
-              rows.map(function (r) {
-                return h('tr', {}, h('td', { text: r.material }), h('td', { text: r.q > 0 ? 'Q' + r.q + '+' : 'any' }),
-                  h('td', { class: 'num', text: fmtAmount(r.quantity, r.unit) }), h('td', { class: 'small muted', text: r.items.join(', ') }));
-              })));
-            matsEl.appendChild(h('div', { class: 'small muted', text: 'Every material at the lowest quality of the line’s band, the same assumption the app’s band stats and costs use.' }));
+            const tblEl = h('div');
+            const paintMats = function (prices) {
+              const c = D.matCosts(rows, prices || {});
+              const costTd = function (r, k) {
+                if (!prices) return h('td', { class: 'num muted', text: '…' });
+                if (r[k] == null) return h('td', { class: 'num small muted', text: 'no price', title: r.price && r.price.none ? r.price.none : 'No usable UEX listings' });
+                const p = r.price, per = fmtAmount(1, r.unit).replace(/^1 /, '');
+                return h('td', { class: 'num' + (p.basis === 'curve' ? ' muted' : ''), text: (p.basis === 'curve' ? '~' : '') + ui.fmt(r[k]), title: ui.fmt(Math.round(p[k === 'minCost' ? 'min' : k === 'maxCost' ? 'max' : 'avg'])) + ' aUEC per ' + per + ' · ' +
+                  p.asks + ' ask(s), ' + p.sold + ' sold out, ' + p.bids + ' buy order(s) · ' + p.note + (p.dropped ? ' · ' + p.dropped + ' outlier(s) left out' : '') });
+              };
+              tblEl.textContent = '';
+              tblEl.appendChild(h('table', { class: 'ordertbl' },
+                h('tr', {}, [['Material'], ['Quality'], ['Amount', 'num'], ['Min cost', 'num'], ['Avg cost', 'num'], ['Max cost', 'num'], ['For']].map(function (t) { return h('th', { text: t[0], class: t[1] || '' }); })),
+                c.rows.map(function (r) {
+                  return h('tr', {}, h('td', { text: r.material }), h('td', { text: r.q > 0 ? 'Q' + r.q + '+' : 'any' }),
+                    h('td', { class: 'num', text: fmtAmount(r.quantity, r.unit) }), costTd(r, 'minCost'), costTd(r, 'avgCost'), costTd(r, 'maxCost'),
+                    h('td', { class: 'small muted', text: r.items.join(', ') }));
+                }),
+                prices && c.rows.some(function (r) { return r.avgCost != null; }) ? h('tr', { class: 'reqtotal' }, h('td', { text: 'Cost to create', colspan: 3 }),
+                  h('td', { class: 'num', text: ui.fmt(c.total.min) }), h('td', { class: 'num', text: ui.fmt(c.total.avg) }), h('td', { class: 'num', text: ui.fmt(c.total.max) }),
+                  h('td', { class: 'small muted', text: 'aUEC' + (c.rows.some(function (r) { return r.price && r.price.basis === 'curve'; }) ? ' · ~ = estimated from a price curve' : '') + (c.total.complete ? '' : ' · rows without a price are not in the total') })) : null));
+            };
+            paintMats(null);
+            matsEl.appendChild(tblEl);
+            matsEl.appendChild(h('div', { class: 'small muted', text: 'Every material at the lowest quality of the line’s band, the same assumption the app’s band stats and costs use. Costs come from other players’ UEX listings (asks and sold-outs, buy orders only when nothing else) in that quality’s tier (5xx, 6xx, 7xx, 8xx, 900-949, 950+) only; a tier with none is estimated (~) from a price curve through the tiers that have listings; listings over 30 days old, priced 0 or 1, naming several qualities or far off the rest are left out. Hover a cost for its basis.' }));
+            marketPrices(rows).then(function (prices) { if (run === matsRun) paintMats(prices); });
           }
           const notes = [];
           o.lines.forEach(function (x, i) {
@@ -582,6 +739,186 @@
       mats();
       sum();
     }
+  }
+
+  /** Source materials (Amr 2026-12-04): for one order line, the materials its blueprint needs (× quantity, at the
+   *  line's band minimum) and, per material, other sellers' active UEX listings, those at the quality needed first,
+   *  then cheapest. UEX's API cannot start a negotiation (only list deals and read/post messages in existing ones),
+   *  so Negotiate opens the listing on UEX, where its Negotiate button starts the deal. */
+  async function sourceDialog(x) {
+    const body = h('div', { class: 'sourcemats' }, h('div', { class: 'muted', text: 'Working out the materials…' }));
+    const close = ui.modal(h('div', {}, h('div', { class: 'row' }, h('h1', { text: 'Source materials: ' + x.qty + ' × ' + x.name }), h('div', { class: 'spacer' }),
+      h('button', { class: 'b sm', text: 'Close', onclick: function () { close(); } })), body));
+    const c = await craftForLine(x);
+    body.textContent = '';
+    if (!c.craft) { body.appendChild(h('p', { text: 'No blueprint found for ' + x.name + (c.why ? ' (' + c.why + ')' : '') + ', so its materials are unknown.' })); return; }
+    const need = UEX.crafting.orderMaterials([{ craft: c.craft, qty: x.qty, q: lineQ(x), name: x.name }]);
+    if (!need.length) { body.appendChild(h('p', { text: 'The blueprint lists no materials.' })); return; }
+    body.appendChild(h('p', { class: 'small muted', text: (c.via ? 'Using the ' + c.via + ' blueprint from its listing. ' : '') +
+      'Every material at Q' + lineQ(x) + '+ (the lowest quality of the line’s band). Negotiate opens the listing on UEX: UEX’s API has no way to start a deal, so you press Negotiate there.' }));
+    await offersFor(body, need);
+  }
+  /** The UEX catalog item for a material name, loading the Commodities category once if the catalog lacks it. */
+  let commoditiesLoad = null;
+  async function materialCatalogItem(name) {
+    const base = (S.catalog && S.catalog.items) || [];
+    let item = D.materialItem(name, base);
+    if (item || !bridge.catalogItemsFor || base.some(function (i) { return Number(i.id_category) === 36; })) return item;
+    if (!commoditiesLoad) commoditiesLoad = bridge.catalogItemsFor({ idCategory: 36 }).then(function (r) { return r.ok ? r.data : []; }, function () { return []; });
+    return D.materialItem(name, base.concat(await commoditiesLoad));
+  }
+  /** Cost-to-craft prices for Materials needed rows: { matKey(row): D.matPrice(...) }. Each material's UEX listings
+   *  are read once per 10 minutes (one call per material, through main's rate limiter). */
+  const matListCache = {};
+  async function marketPrices(rows) {
+    const out = {};
+    for (const r of rows) {
+      const k = D.matKey(r);
+      if (out[k]) continue;
+      const item = await materialCatalogItem(r.material);
+      if (!item) { out[k] = { none: 'not in the UEX catalog' }; continue; }
+      let c = matListCache[item.id];
+      if (!c || Date.now() - c.at > 600000) {
+        c = matListCache[item.id] = { at: Date.now(), p: bridge.materialPrices ? bridge.materialPrices({ idItem: item.id }) : Promise.resolve({ ok: false, error: 'not available' }) };
+      }
+      const res = await c.p;
+      if (!res.ok) { delete matListCache[item.id]; out[k] = { none: 'could not read UEX listings: ' + res.error }; continue; }
+      out[k] = D.matPrice(res.data, r.q, r.unit);
+    }
+    return out;
+  }
+  /** Other sellers' UEX listings for each needed material ({ material, quantity, unit, q }), appended to `body`. */
+  async function offersFor(body, need) {
+    let catalog = (S.catalog && S.catalog.items) || [];
+    for (const m of need) {
+      const sec = h('div', { class: 'card' }, h('h3', { text: m.material + ' · ' + fmtAmount(m.quantity, m.unit) + (m.q > 0 ? ' · Q' + m.q + '+' : '') }));
+      const out = h('div', { class: 'small muted', text: 'Searching UEX…' });
+      sec.appendChild(out); body.appendChild(sec);
+      let item = D.materialItem(m.material, catalog);
+      if (!item && bridge.catalogItemsFor && !catalog.some(function (i) { return Number(i.id_category) === 36; })) {
+        const r = await bridge.catalogItemsFor({ idCategory: 36 }); if (r.ok) { catalog = catalog.concat(r.data); item = D.materialItem(m.material, catalog); }
+      }
+      if (!item) { out.textContent = 'Not in the UEX catalog, so there is nothing to search.'; continue; }
+      const r = await bridge.materialListings({ idItem: item.id });
+      if (!r.ok) { out.textContent = 'Could not read UEX listings: ' + r.error; continue; }
+      const offers = D.materialOffers(r.data, m.q);
+      if (!offers.length) { out.textContent = 'No active listings for ' + item.name + ' on UEX right now.'; continue; }
+      const meets = offers.filter(function (o) { return o.meets; }).length;
+      out.textContent = offers.length + ' listing(s), ' + meets + ' at Q' + m.q + '+ by their stated quality.';
+      sec.appendChild(h('table', { class: 'ordertbl' },
+        h('tr', {}, ['Listing', 'Quality', 'Price', 'Seller', 'Where', ''].map(function (t) { return h('th', { text: t }); })),
+        offers.slice(0, 25).map(function (o) {
+          return h('tr', { class: o.meets ? '' : 'muted' }, h('td', { text: o.title }),
+            h('td', { text: o.quality ? 'Q' + o.quality + (o.meets ? '' : ' (below)') : 'not stated' }),
+            h('td', { class: 'num', text: ui.fmt(o.price) + ' ' + (o.currency === 'UEC' ? 'aUEC' : o.currency) + (o.unit ? ' / ' + o.unit : '') }),
+            h('td', { text: o.seller }), h('td', { class: 'small', text: o.location }),
+            h('td', {}, o.url ? ui.link('Negotiate', o.url) : null));
+        })));
+    }
+  }
+
+  // ---- Requisition list (Amr 2026-12-11): the materials for every open deal with an order (at least one line in
+  // its Order card), added up. Includes hidden and older deals while they are open on UEX; a deal can be unticked
+  // (uex.reqExcluded). Columns are ticked in the dialog and remembered (uex.reqCols); Copy and Save CSV export only
+  // those. Costs use the Production cost formula (core deals.reqCosts) with the same mineral prices.
+  const REQ_EXCL = 'uex.reqExcluded', REQ_COLS = 'uex.reqCols';
+  const lsGet = function (k, d) { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
+  const lsSet = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full */ } };
+  function requisitionDialog() {
+    const st = state();
+    const ordered = st.rows.filter(function (d) { return orderOf(d.id).lines.length; })
+      .sort(function (a, b) { return (orderOf(a.id).createdAt || 0) - (orderOf(b.id).createdAt || 0); });
+    const ids = ordered.map(function (d) { return d.id; });
+    let excluded = lsGet(REQ_EXCL, []).filter(function (id) { return ids.indexOf(id) >= 0; });
+    let cols = D.reqColumns(lsGet(REQ_COLS, null));
+    let result = null, run = 0;
+    const body = h('div', { class: 'reqbody' });
+    const close = ui.modal(h('div', { class: 'reqdlg wide' }, h('div', { class: 'row' }, h('h1', { text: 'Requisition list' }), h('div', { class: 'spacer' }),
+      h('button', { class: 'b sm', text: 'Copy', title: 'Copies the ticked columns, tab-separated (pastes into a spreadsheet)', onclick: function () {
+        if (!result || !result.rows.length) return; ui.copy(D.reqText(D.reqExport(result.rows, cols, result.total))); ui.toast('Requisition list copied');
+      } }),
+      h('button', { class: 'b sm', text: 'Save CSV…', title: 'Saves the ticked columns as a CSV file', onclick: async function () {
+        if (!result || !result.rows.length) return;
+        const r = await bridge.saveText({ name: 'requisition-' + new Date().toISOString().slice(0, 10) + '.csv', text: UEX.csv.stringify(D.reqExport(result.rows, cols, result.total)) });
+        if (r.ok && r.data) ui.toast('Saved ' + r.data); else if (!r.ok) ui.toast('Could not save: ' + r.error, 'err');
+      } }),
+      h('button', { class: 'b sm', text: 'Close', onclick: function () { close(); } })), body));
+    if (!ordered.length) { body.appendChild(h('p', { class: 'muted', text: 'None of your open deals has an order yet. Add lines in a deal’s Order card and they show up here.' })); return; }
+    const colsRow = h('div', { class: 'row reqcols' }, h('span', { class: 'small muted', text: 'Columns:' }),
+      D.REQ_COLUMNS.map(function (c) {
+        return h('label', { class: 'chk small' }, h('input', { type: 'checkbox', checked: cols.indexOf(c.key) >= 0, disabled: !!c.fixed, onchange: function (e) {
+          const want = cols.filter(function (k) { return k !== c.key; }); if (e.currentTarget.checked) want.push(c.key);
+          cols = D.reqColumns(want); lsSet(REQ_COLS, cols); paint();
+        } }), c.label);
+      }),
+      h('span', { class: 'small muted', text: '· Copy and Save CSV include only the ticked columns.' }));
+    const summary = h('p', { class: 'small muted' }), tableEl = h('div', { class: 'reqtable' }), notesEl = h('div');
+    const dealsEl = h('div');
+    body.appendChild(colsRow); body.appendChild(summary); body.appendChild(tableEl); body.appendChild(notesEl);
+    body.appendChild(h('details', { class: 'card', open: true }, h('summary', { text: 'Orders included' }), dealsEl,
+      h('p', { class: 'small muted', text: 'Untick a deal to leave it out. Hidden deals and deals with no activity for ' + ACTIVE_DAYS + '+ days are included while they are open on UEX.' })));
+    const dealName = function (d) { return L.stripQualitySuffix(d.title) || 'Listing #' + d.idListing; };
+    const paintDeals = function () {
+      dealsEl.textContent = '';
+      const inc = ordered.filter(function (d) { return excluded.indexOf(d.id) < 0; }).length;
+      dealsEl.parentNode.querySelector('summary').textContent = 'Orders included (' + inc + ' of ' + ordered.length + ')';
+      ordered.forEach(function (d) {
+        const o = orderOf(d.id);
+        dealsEl.appendChild(h('label', { class: 'chk reqdeal' }, h('input', { type: 'checkbox', checked: excluded.indexOf(d.id) < 0, onchange: function (e) {
+          excluded = excluded.filter(function (x) { return x !== d.id; }); if (!e.currentTarget.checked) excluded.push(d.id);
+          lsSet(REQ_EXCL, excluded); paintDeals(); compute();
+        } }), h('span', {}, h('b', { text: d.other }), ' · ' + dealName(d), h('span', { class: 'small muted', text: ' · order ' + new Date(o.createdAt || d.opened).toLocaleDateString() + (d.role === 'buyer' ? ' · you are buying' : '') }),
+          h('br'), h('span', { class: 'small muted', text: o.lines.map(function (x) { return x.qty + ' × ' + x.name + (x.band >= 0 && x.bandLabel ? ', ' + x.bandLabel : ''); }).join('; ') }))));
+      });
+    };
+    function paint() {
+      tableEl.textContent = '';
+      if (!result) { tableEl.appendChild(h('div', { class: 'small muted', text: 'Working out materials…' })); return; }
+      const on = function (k) { return cols.indexOf(k) >= 0; };
+      if (!result.rows.length) { tableEl.appendChild(h('div', { class: 'muted', text: result.lines ? 'The included orders have no known materials.' : 'No deals included.' })); return; }
+      const head = ['Material'].concat(on('quality') ? ['Quality'] : [], on('amount') ? ['Amount'] : [], on('cost') ? ['Est. cost'] : [], on('for') ? ['For'] : [], on('source') ? [''] : []);
+      tableEl.appendChild(h('table', { class: 'ordertbl' },
+        h('tr', {}, head.map(function (t) { return h('th', { text: t, class: t === 'Amount' || t === 'Est. cost' ? 'num' : '' }); })),
+        result.rows.map(function (r) {
+          return h('tr', {}, h('td', { text: r.material }),
+            on('quality') ? h('td', { text: D.reqQ(r.q) }) : null,
+            on('amount') ? h('td', { class: 'num', text: fmtAmount(r.quantity, r.unit) }) : null,
+            on('cost') ? h('td', { class: 'num', text: r.cost == null ? '' : ui.fmt(r.cost), title: r.cost == null ? (r.unit === 'unit' ? 'Count-based: set your own price in Settings > Mineral prices' : 'No price known for ' + r.material) : (r.priceSource === 'own' ? 'Your own price' : 'UEX commodity price') + ', divided by the chance of rolling ' + D.reqQ(r.q) }) : null,
+            on('for') ? h('td', { class: 'small muted', text: r.items.join(', ') }) : null,
+            on('source') ? h('td', {}, h('button', { class: 'b sm', text: 'Source', title: 'Other sellers’ UEX listings of ' + r.material, onclick: function () { materialSource(r); } })) : null);
+        }),
+        on('cost') ? h('tr', { class: 'reqtotal' }, h('td', { text: 'Total estimated cost' }), on('quality') ? h('td') : null, on('amount') ? h('td') : null,
+          h('td', { class: 'num', text: ui.fmt(result.total) + ' aUEC' }), on('for') ? h('td', { class: 'small muted', text: result.complete ? 'UEX commodity prices, as in the crafted cost' : 'Rows without a price are not in the total' }) : null, on('source') ? h('td') : null) : null));
+    }
+    async function compute() {
+      const my = ++run; result = null; paint(); summary.textContent = ''; notesEl.textContent = '';
+      const inc = ordered.filter(function (d) { return excluded.indexOf(d.id) < 0; });
+      const lines = [];
+      inc.forEach(function (d) { orderOf(d.id).lines.forEach(function (x) { if (Number(x.qty) > 0) lines.push({ d: d, x: x }); }); });
+      if (!crafted.data.prices) await crafted.load(false).catch(function () { return null; });
+      const crafts = await Promise.all(lines.map(function (e) { return craftForLine(e.x); }));
+      if (my !== run) return;
+      const mats = UEX.crafting.orderMaterials(lines.map(function (e, i) { return { craft: crafts[i].craft, qty: e.x.qty, q: lineQ(e.x), name: e.x.name + ' (' + e.d.other + ')' }; }));
+      const c = D.reqCosts(mats, crafted.prices(), UEX.valuation);
+      result = { rows: c.rows, total: c.total, complete: c.complete, lines: lines.length };
+      summary.textContent = 'Materials to craft ' + inc.length + ' deal' + (inc.length === 1 ? '' : 's') + ', ' + lines.length + ' order line' + (lines.length === 1 ? '' : 's') +
+        '. Each material at the lowest quality of its line’s band, the same assumption as each order’s own Materials needed.';
+      lines.forEach(function (e, i) {
+        const k = crafts[i];
+        if (!k.craft) notesEl.appendChild(h('div', { class: 'small bad-text', text: e.x.name + ' (deal with ' + e.d.other + '): no blueprint found' + (k.why ? ' (' + k.why + ')' : '') + ', so its materials are not counted.' }));
+        else if (k.via) notesEl.appendChild(h('div', { class: 'small muted', text: e.x.name + ' (deal with ' + e.d.other + '): using the ' + k.via + ' blueprint from its listing.' }));
+      });
+      paint();
+    }
+    paintDeals(); compute();
+  }
+  /** Source for one requisition row: the same listings search as an order line's Source materials. */
+  async function materialSource(m) {
+    const body = h('div', { class: 'sourcemats' });
+    const close = ui.modal(h('div', { class: 'wide' }, h('div', { class: 'row' }, h('h1', { text: 'Source materials: ' + m.material }), h('div', { class: 'spacer' }),
+      h('button', { class: 'b sm', text: 'Back', onclick: function () { close(); } })), body));
+    body.appendChild(h('p', { class: 'small muted', text: fmtAmount(m.quantity, m.unit) + (m.q > 0 ? ' at Q' + m.q + '+' : '') + ' for ' + m.items.join(', ') + '. Negotiate opens the listing on UEX: UEX’s API has no way to start a deal, so you press Negotiate there.' }));
+    await offersFor(body, [m]);
   }
 
   /** The quality an order line is crafted at: its band's minimum (from the listing's table, else the standard bands). */

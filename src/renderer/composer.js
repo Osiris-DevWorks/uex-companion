@@ -204,8 +204,9 @@
   // o = { changed(), ensureFolder(): string, add(entries, at) }  (at: true = cover, number = index, omitted = end)
 
   function ensureComposition(l) {
-    if (!l.composer) l.composer = CP.newComposition();
-    if (!l.composer.pricing) l.composer.pricing = CP.newPricing();
+    if (!l.composer) l.composer = CP.newComposition({ pricing: CP.newPricing() });
+    // a composition saved before it had a pricing setting keeps the old default (on)
+    if (!l.composer.pricing) l.composer.pricing = CP.newPricing({ enabled: true });
     return l.composer;
   }
 
@@ -214,7 +215,7 @@
     const comp = l.composer, pr = comp.pricing, tbl = UEX.listing.effectiveTable(l);
     draw(canvas, comp, imgs);
     const pricing = !!(pr.enabled && tbl);
-    if (pricing) drawPricing(pcanvas, CP.pricingRows(tbl, Object.assign({ label: tbl.kind === 'pips' ? null : UEX.pricing.bandLabel }, pr, { price: Number(l.price) || 0, step: l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep, bandPrices: UEX.pricing.bandPrices })), { font: comp.font, dim: pr.dim, comp: comp }, imgs);
+    if (pricing) drawPricing(pcanvas, CP.pricingRows(tbl, Object.assign({ label: tbl.kind === 'pips' ? null : UEX.pricing.tierLabel }, pr, { price: Number(l.price) || 0, step: l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep, bandPrices: UEX.pricing.bandPrices })), { font: comp.font, dim: pr.dim, comp: comp }, imgs);
     return pricing;
   }
 

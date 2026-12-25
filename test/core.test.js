@@ -79,7 +79,7 @@ test('title sanitising and quality tag', () => {
   assert.equal(listing.sanitizeTitle('Novian (Q500-599)! ★ x'), 'Novian Q500-599 x');
   const l = listing.newListing({ title: 'Novian Crossbow', tableKey: 'crossbow' });
   const t = listing.buildTitle(l);
-  assert.match(t, /Novian Crossbow - Q500-599 price/);
+  assert.match(t, /Novian Crossbow - Q5xx price/);
   assert.ok(t.length <= 140);
 });
 
@@ -237,6 +237,11 @@ test('compose: grid auto-columns, centred short last row, featured splits varian
   assert.ok(f.cells[0].img.h > f.cells[1].img.h * 2);
 });
 
+test('the pricing image is off by default for new compositions and can be turned on', () => {
+  assert.equal(compose.newPricing().enabled, false);
+  assert.equal(compose.newPricing({ enabled: true }).enabled, true);
+});
+
 test('compose.fit contains and centres, honouring scale', () => {
   assert.deepEqual(compose.fit(200, 100, { x: 0, y: 0, w: 100, h: 100 }, 1), { x: 0, y: 25, w: 100, h: 50 });
   assert.deepEqual(compose.fit(200, 100, { x: 0, y: 0, w: 100, h: 100 }, 0.5), { x: 25, y: 37.5, w: 50, h: 25 });
@@ -296,8 +301,8 @@ test('backfill: a UEX listing becomes a live local listing with the same default
   // suffix stripped on import and appended once again; description generated from the preset table
   assert.equal(l.title, 'NDB-30'); assert.equal(l.label, 'NDB-30');
   assert.equal(l.titleQuality, true); assert.equal(l.autoDescription, true);
-  assert.equal(listing.buildTitle(l), row.title);
-  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Price by quality band \(listed price is for quality 500-599\):\n\n0-499: 250,000 aUEC\n500-599: 350,000 aUEC\n/);
+  assert.equal(listing.buildTitle(l), 'NDB-30 - Q5xx price - band prices in description', 'posted exact range becomes a tier');
+  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Price by quality tier \(listed price is for quality 5xx\):\n\n5xx: 350,000 aUEC\n6xx: /); // 0-499 is off by default (Amr 2026-12-10)
   assert.equal(l.descriptionManual, 'Old text', 'posted text kept for listings without a table');
   assert.ok(listing.buildDescription(l).endsWith('\n\n' + listing.STORE_FOOTER), 'plus the store footer');
   assert.deepEqual(listing.remotePhotos(row), ['https://uexcorp.space/img/a.jpg']);
@@ -314,6 +319,21 @@ test('backfill merge: known UEX ids refresh in place, unknown ones are created',
   assert.equal(mine.posted[0].expires, (now + 100) * 1000);
   assert.match(mine.posted[0].url, /\/s-AAA\/$/);
   assert.equal(res.created[0].posted[0].id_listing, 6);
+});
+
+test('backfill merge: a price changed on UEX replaces the local one (huge prices included)', () => {
+  const mine = listing.newListing({ label: 'mine', price: 850000 });
+  mine.posted = [{ id_listing: 5, production: true, price: 850000 }, { id_listing: 2, production: true, price: 700000 }];
+  mine.valuation = { uexPrice: 850000, multiplier: 1 };
+  const res = listing.mergeRemote([mine], [{ id: 5, title: 't', description: 'd', price: '99999999999' }]);
+  assert.equal(mine.price, 99999999999); assert.equal(mine.posted[0].price, 99999999999);
+  assert.equal(mine.valuation.uexPrice, 99999999999); assert.deepEqual(res.repriced, [mine]);
+  // an older post of the same listing refreshes its own entry only
+  const r2 = listing.mergeRemote([mine], [{ id: 2, price: 1 }]);
+  assert.equal(mine.posted[1].price, 1); assert.equal(mine.price, 99999999999); assert.equal(r2.repriced.length, 0);
+  // no price in the row: nothing changes
+  listing.mergeRemote([mine], [{ id: 5 }]);
+  assert.equal(mine.price, 99999999999);
 });
 
 test('ids from the create call (strings) match ids from listing search (numbers); duplicates are merged', () => {
@@ -442,7 +462,7 @@ test('repost: a duplicate of a DIFFERENT listing is not deleted; a failed post a
 
 test('quality suffix: never appended twice; earlier imports are switched to the defaults once', () => {
   const l = listing.newListing({ tableKey: 'ndb30', title: 'Helmet - Q500-599 price - band prices in description' });
-  assert.equal(listing.buildTitle(l), 'Helmet - Q500-599 price - band prices in description');
+  assert.equal(listing.buildTitle(l), 'Helmet - Q5xx price - band prices in description', 'old exact ranges become tiers');
   assert.equal(listing.stripQualitySuffix('Bow - Q980+ price - multipliers in description'), 'Bow');
   // an import from before: both flags off, suffix inside the title
   const old = { label: 'Big Bite - Q500-599 price - band prices in description', title: 'Big Bite - Q500-599 price - band prices in description',
@@ -461,8 +481,8 @@ test('quality suffix stays whole within 140 characters: the item text is shorten
   const long = 'Tailwind Complete Set - 8 Craftable Helmets Dominion Helmet Suit Made to Order a la carte available and more words here';
   const t = listing.buildTitle(listing.newListing({ tableKey: 'ndb30', title: long }));
   assert.ok(t.length <= 140, t.length);
-  assert.ok(t.endsWith(' - Q500-599 price - band prices in description'), t);
-  assert.ok(long.startsWith(t.replace(/ - Q500-599 price - band prices in description$/, '')), 'cut at a word boundary');
+  assert.ok(t.endsWith(' - Q5xx price - band prices in description'), t);
+  assert.ok(long.startsWith(t.replace(/ - Q5xx price - band prices in description$/, '')), 'cut at a word boundary');
 });
 
 test('client: lookups retry transient UEX/Cloudflare failures; writes never retry', async () => {
@@ -501,12 +521,12 @@ test('crafting: bonus ranges per band from blueprint quality effects', () => {
   assert.equal(c.name, 'NDB-30 Repeater'); assert.equal(c.effects.length, 3);
   assert.deepEqual(crafting.stats(c), ['Integrity', 'Impact Force']);
   assert.ok(Math.abs(crafting.bonusAt(c, 'Integrity', 1000) - 0.1) < 1e-9);
-  assert.ok(Math.abs(crafting.bonusAt(c, 'Impact Force', 1000) - (1.05 * 1.05 - 1)) < 1e-9, 'slots multiply');
+  assert.ok(Math.abs(crafting.bonusAt(c, 'Impact Force', 1000) - (0.05 + 0.05)) < 1e-9, 'slot deltas add, as in game');
   assert.ok(Math.abs(crafting.bonusAt(c, 'Integrity', 1500) - 0.1) < 1e-9, 'clamped above quality_max');
   assert.equal(crafting.bandText(c, { min: 500, max: 599 }), 'Integrity 0 to +2%, Impact Force 0 to +2% (Electronics 0 to +1%, Radiator 0 to +1%)');
-  assert.equal(crafting.bandText(c, { min: 0, max: 499 }), 'Integrity -10 to 0%, Impact Force -9.8 to 0% (Electronics -5 to 0%, Radiator -5 to 0%)');
-  assert.equal(crafting.bandText(c, { min: 950, max: 1000 }), 'Integrity +9 to +10%, Impact Force +9.2 to +10.3% (Electronics +4.5 to +5%, Radiator +4.5 to +5%)');
-  assert.equal(crafting.bandText(c, { min: 1000, max: 1000 }), 'Integrity +10%, Impact Force +10.3% (Electronics +5%, Radiator +5%)');
+  assert.equal(crafting.bandText(c, { min: 0, max: 499 }), 'Integrity -10 to 0%, Impact Force -10 to 0% (Electronics -5 to 0%, Radiator -5 to 0%)');
+  assert.equal(crafting.bandText(c, { min: 950, max: 1000 }), 'Integrity +9 to +10%, Impact Force +9 to +10% (Electronics +4.5 to +5%, Radiator +4.5 to +5%)');
+  assert.equal(crafting.bandText(c, { min: 1000, max: 1000 }), 'Integrity +10%, Impact Force +10% (Electronics +5%, Radiator +5%)');
   assert.equal(crafting.bandText(null, { min: 0, max: 1000 }), '');
   // armour temperature effects start at Q500: unchanged stats are left off a band's line
   const armour = { effects: [{ stat: 'Damage Mitigation', qmin: 0, qmax: 1000, atMin: 0.85, atMax: 1.15, type: 'multiplicative' },
@@ -571,9 +591,9 @@ test('crafting: listing description puts the bonuses on each band line', () => {
   l.craft = crafting.fromBlueprint(NDB_BP);
   const d = listing.buildDescription(l, { storeFooter: '' });
   // each band is its own block: price line, one "- stat" line per stat, blank line (Amr, 2026-11-30: readability)
-  assert.match(d, /\n\n500-599: x1\n- Integrity: 0 to \+2%\n- Impact Force: 0 to \+2% \(Electronics 0 to \+1%, Radiator 0 to \+1%\)\n\n600-699: /);
+  assert.match(d, /\n\n5xx: x1\n- Integrity: 0 to \+2%\n- Impact Force: 0 to \+2% \(Electronics 0 to \+1%, Radiator 0 to \+1%\)\n\n6xx: /);
   assert.match(d, /\n\nStats: change from base across the band/);
-  assert.equal(d.split('\n').filter((x) => /^\d/.test(x)).length, plain.split('\n').filter((x) => /^\d/.test(x)).length, 'same band lines');
+  assert.equal(d.split('\n').filter((x) => /^(\d|Below)/.test(x)).length, plain.split('\n').filter((x) => /^(\d|Below)/.test(x)).length, 'same band lines');
   l.craft = { id: 1, name: 'x', effects: [] };
   assert.equal(listing.buildDescription(l, { storeFooter: '' }), plain, 'a blueprint without effects adds nothing');
   assert.equal(listing.normalize({ images: [] }).craft, null);
@@ -591,8 +611,8 @@ test('startAt: a table can start at 600-699 when 5xx sells in in-game stores', (
   assert.equal(pricing.startAt(presets.tables.ndb30, 960), null, 'negotiable band cannot be listed');
   assert.equal(pricing.startAt(presets.tables.ndb30, 2000), null);
   const l = listing.newListing({ title: 'NDB-30', table: t });
-  assert.match(listing.buildTitle(l), / - Q600-699 price - band prices in description$/);
-  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Listed price is for quality 600-699\. .*\n\n600-699: x1\n700-799: x1\.8\n/);
+  assert.match(listing.buildTitle(l), / - Q6xx price - band prices in description$/);
+  assert.match(listing.buildDescription(l, { storeFooter: '' }), /^Listed price is for quality 6xx\. .*\n\n6xx: x1\n7xx: x1\.8\n/);
 });
 
 test('live signatures: posts remember what went live, so bulk replace can find changed listings', () => {
@@ -722,8 +742,8 @@ test('valuation: blueprint slots, stat weights and the weighting rule', () => {
 
 test('valuation: bands priced by weighted bonus, fitted to the market table', () => {
   const c = crafting.fromBlueprint(NDB_BP), table = presets.tables.ndb30;
-  // Integrity 0.25 and Impact Force 1: at Q1000, 0.25 * 10% + 1 * 10.25% = 12.75 points
-  assert.ok(Math.abs(valuation.bonusValue(c, 1000) - 12.75) < 1e-9);
+  // Integrity 0.25 and Impact Force 1: at Q1000, 0.25 * 10% + 1 * (5% + 5%) = 12.5 points (slot deltas add)
+  assert.ok(Math.abs(valuation.bonusValue(c, 1000) - 12.5) < 1e-9);
   assert.ok(Math.abs(valuation.bonusValue(c, 500)) < 1e-9);
   const m = valuation.modelTable(table, c, null, null);
   assert.equal(m.fit.points, 4);
@@ -842,15 +862,15 @@ test('band names: rarity and letter tiers next to the range, in labels, titles a
     assert.equal(pricing.bandLabel({ min: 700, max: 799, label: 'Mine' }), 'Mine', 'custom labels win');
     const l = listing.newListing({ tableKey: 'ndb30', title: 'NDB-30 Repeater' });
     const t = listing.buildTitle(l);
-    assert.match(t, / - Common Q500-599 price - band prices in description$/);
+    assert.match(t, / - Common Q5xx price - band prices in description$/);
     assert.equal(listing.buildTitle(Object.assign({}, l, { title: t })), t, 'never appended twice');
     const d = listing.buildDescription(l, { storeFooter: '' });
-    assert.match(d, /^Listed price is for Common, 500-599\./);
-    assert.match(d, /\nRare \(700-799\): x/);
+    assert.match(d, /^Listed price is for Common, 5xx\./);
+    assert.match(d, /\nRare \(7xx\): x/);
     pricing.setBandNames('letters');
     assert.equal(pricing.bandLabel({ min: 500, max: 599 }), 'Standard (500-599)');
     assert.equal(pricing.bandLabel({ min: 800, max: 899 }), 'Tier A (800-899)');
-    assert.match(listing.buildTitle(l), / - Standard Q500-599 price/);
+    assert.match(listing.buildTitle(l), / - Standard Q5xx price/);
     assert.equal(listing.stripQualitySuffix('X - Tier S+ Q950-1000 price - multipliers in description'), 'X');
     pricing.setBandNames('bogus');
     assert.equal(pricing.getBandNames(), pricing.DEFAULT_BAND_NAMES);
@@ -867,15 +887,31 @@ test('craftable listings default to crafted + on demand: on attach and once on l
   assert.equal(l.availability, 'immediate', 'a later choice is kept');
 });
 
+test('craftable listings default to quantity 99; out of stock (0) and live listings are left alone (Amr, 2026-12-09)', () => {
+  const a = listing.newListing({ craft: { name: 'X', effects: [] } });
+  assert.equal(listing.craftDefaults(a).in_stock, 99, 'attach: 1 -> 99');
+  const z = listing.newListing({ in_stock: 0 }); z.craft = { name: 'X', effects: [] };
+  assert.equal(listing.craftDefaults(z).in_stock, 0, 'out of stock is kept');
+  const plain = listing.newListing();
+  assert.equal(listing.craftDefaults(plain).in_stock, 1, 'no blueprint: untouched');
+  // saved before v1.9.33: craftDefaults already ran, the quantity migration runs once
+  const old = listing.newListing({ craft: { name: 'X', effects: [] }, craftDefaultsSet: 1, in_stock: 5 });
+  listing.normalize(old); assert.equal(old.in_stock, 99);
+  old.in_stock = 3; listing.normalize(old); assert.equal(old.in_stock, 3, 'a later choice is kept');
+  const live = listing.newListing({ craft: { name: 'X', effects: [] }, craftDefaultsSet: 1, in_stock: 1,
+    posted: [{ id_listing: 1, production: true, expires: Date.now() + 86400000 }] });
+  listing.normalize(live); assert.equal(live.in_stock, 1, 'live: stock is on UEX, changed only through Stock');
+});
+
 test('band prices: description and pricing image show each band\'s price, not its multiplier (Amr, 2026-11-30)', () => {
   const compose = require('../src/core/compose');
   const tbl = { name: 't', itemNoun: 'cooler', refBand: 1, bands: [{ min: 500, max: 599, mult: 0.8 }, { min: 600, max: 699, mult: 1 }, { min: 700, max: 799, mult: 1.55 }, { min: 950, max: 1000, mult: 3, negotiable: true }] };
   const l = listing.newListing({ title: 'Snowblind', table: tbl, price: 1234000 });
   assert.equal(l.priceStep, 50000);
   const d = listing.buildDescription(l, { storeFooter: '' });
-  assert.match(d, /^Price by quality band \(listed price is for quality 600-699\):\n\n500-599: 1,000,000 aUEC\n600-699: 1,234,000 aUEC\n700-799: 1,900,000 aUEC\n950-1000: negotiable\n/);
+  assert.match(d, /^Price by quality tier \(listed price is for quality 6xx\):\n\n5xx: 1,000,000 aUEC\n6xx: 1,234,000 aUEC\n7xx: 1,900,000 aUEC\n95x\+: negotiable\n\nEvery item in a tier is the same price\./);
   assert.ok(d.indexOf('x1') < 0, 'no multipliers');
-  assert.match(listing.buildTitle(l), / - Q600-699 price - band prices in description$/);
+  assert.match(listing.buildTitle(l), / - Q6xx price - band prices in description$/);
   assert.equal(listing.stripQualitySuffix('X - Uncommon Q600-699 price - band prices in description'), 'X');
   // the app's band rows agree with the description (listed band = list price, not rounded)
   assert.deepEqual(pricing.computeRows(tbl, 1234000, 50000).map((r) => r.price), [1000000, 1234000, 1900000, null]);
@@ -883,7 +919,7 @@ test('band prices: description and pricing image show each band\'s price, not it
   assert.deepEqual(img.header, ['Quality band', 'Price (aUEC)']);
   assert.deepEqual(img.rows.map((r) => r[1]), ['1,000,000', '1,234,000', '1,900,000', 'Negotiable']);
   // no list price yet: multipliers as before
-  assert.match(listing.buildDescription(listing.newListing({ table: tbl, price: 0 }), { storeFooter: '' }), /\n600-699: x1\n/);
+  assert.match(listing.buildDescription(listing.newListing({ table: tbl, price: 0 }), { storeFooter: '' }), /\n6xx: x1\n/);
   assert.equal(listing.normalize({ images: [], descriptionFooter: 'Multipliers are based on current UEX marketplace trends.' }).descriptionFooter, listing.DEFAULT_FOOTER);
 });
 
@@ -917,8 +953,8 @@ test('crafting: ship guns (Deadbolt V, SCMDB): Frame Integrity x0.9-1.1, Cycler 
   assert.ok(Math.abs(crafting.effectAt(c.effects[0], 750) - 1.05) < 1e-9);
   assert.ok(Math.abs(crafting.effectAt(c.effects[1], 750) - 1.025) < 1e-9);
   assert.ok(Math.abs(crafting.effectAt(c.effects[2], 1000) - 1.05) < 1e-9);
-  assert.equal(crafting.bandText(c, { min: 750, max: 750 }), 'Integrity +5%, Impact Force +5.1% (Cycler +2.5%, Barrel +2.5%)');
-  assert.equal(crafting.bandText(c, { min: 700, max: 799 }), 'Integrity +4 to +6%, Impact Force +4 to +6.1% (Cycler +2 to +3%, Barrel +2 to +3%)');
+  assert.equal(crafting.bandText(c, { min: 750, max: 750 }), 'Integrity +5%, Impact Force +5% (Cycler +2.5%, Barrel +2.5%)');
+  assert.equal(crafting.bandText(c, { min: 700, max: 799 }), 'Integrity +4 to +6%, Impact Force +4 to +6% (Cycler +2 to +3%, Barrel +2 to +3%)');
 });
 
 test('valuation: FPS weapons, where recoil drops as quality rises, still price higher bands above x1', () => {
@@ -954,7 +990,7 @@ test('crafting: description stat lines put every stat on its own line, even with
   const lines = crafting.bandLines(c, { min: 500, max: 599 }, { list: true });
   assert.equal(lines.length, 4, JSON.stringify(lines));
   assert.match(lines[0], /^Fire Rate: 0 to \+2\.4%$/);
-  assert.ok(lines.some((x) => /^Recoil Kick: 0 to -/.test(x)) && lines.some((x) => /^Recoil Handling: 0 to -/.test(x)));
+  assert.ok(lines.some((x) => /^Recoil Kick: 0 to -/.test(x)) && lines.some((x) => /^Recoil Handling: 0 to \+/.test(x)), 'Handling is shown as a gain, as in game');
 });
 
 test('applyDefaultUnit: armor items default to "set" (Amr sells armor as full sets); a unit typed by hand stays', () => {
@@ -976,4 +1012,145 @@ test('normalize: armor listings saved with unit "unit" switch to "set" once, the
   l.unit = 'unit'; listing.normalize(l);
   assert.equal(l.unit, 'unit', 'not forced again');
   assert.equal(listing.normalize({ id_category: 18, unit: 'unit', images: [] }).unit, 'unit');
+});
+
+test('WTB link: UEX marketplace filtered to buy listings for the item', () => {
+  assert.equal(listing.wtbUrl(47), 'https://uexcorp.space/marketplace/home/?type=item&operation=buy&id_item=47');
+  assert.equal(listing.wtbUrl('47'), listing.wtbUrl(47));
+});
+
+test('fit curve to median / average / midpoint (Amr 2026-12-09)', () => {
+  assert.equal(pricing.center([1, 2, 9], 'median'), 2);
+  assert.equal(pricing.center([1, 2, 9], 'mean'), 4);
+  assert.equal(pricing.center([1, 2, 9], 'mid'), 3);
+  assert.equal(pricing.center([], 'mean'), null);
+  const bands = [{ min: 500, max: 599 }, { min: 600, max: 699 }];
+  // one reference price per item, so only the band's centre differs: ratios 1.5, 2, 4
+  const obs = [
+    { item: 'a', quality: 550, price: 100 }, { item: 'a', quality: 650, price: 150 },
+    { item: 'b', quality: 550, price: 100 }, { item: 'b', quality: 650, price: 200 },
+    { item: 'c', quality: 550, price: 100 }, { item: 'c', quality: 650, price: 400 },
+  ];
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, a + ' vs ' + b);
+  near(pricing.fitMultipliers(obs, bands, 0)[1].mult, 2);
+  near(pricing.fitMultipliers(obs, bands, 0, null, 'median')[1].mult, 2);
+  near(pricing.fitMultipliers(obs, bands, 0, null, 'mean')[1].mult, 2.5);
+  near(pricing.fitMultipliers(obs, bands, 0, null, 'mid')[1].mult, 2.25);
+  // the item's reference price follows the same choice
+  const ref = [{ item: 'a', quality: 510, price: 100 }, { item: 'a', quality: 520, price: 100 }, { item: 'a', quality: 530, price: 400 }, { item: 'a', quality: 650, price: 400 }];
+  near(pricing.fitMultipliers(ref, bands, 0, null, 'median')[1].mult, 4);
+  near(pricing.fitMultipliers(ref, bands, 0, null, 'mean')[1].mult, 2);
+  const prior = pricing.STD_BANDS.map((b, i) => Math.pow(1.5, i - pricing.STD_REF));
+  const many = [];
+  ['x', 'y', 'z', 'w'].forEach((k, j) => { many.push({ item: k, quality: 550, price: 100 }, { item: k, quality: 850, price: [300, 300, 300, 1500][j] }); });
+  const med = pricing.marketTable(many, [], { prior }).table.bands[4].mult;
+  const avg = pricing.marketTable(many, [], { prior, stat: 'mean' }).table.bands[4].mult;
+  assert.ok(avg > med, avg + ' > ' + med);
+  assert.deepEqual(pricing.FIT_STATS.map((s) => s.value), ['median', 'mean', 'mid']);
+});
+
+test('a band price typed by hand is kept to the unit and survives relisting', () => {
+  const t = { refBand: 0, bands: [{ min: 500, max: 599, mult: 1 }, { min: 600, max: 699, mult: 1234567 / 1000000, exact: true }, { min: 700, max: 799, mult: 2 }] };
+  assert.deepEqual(pricing.bandPrices(t, 1000000, 50000), [1000000, 1234567, 2000000]);
+  const nb = pricing.relist(t, 2, 1000000, 50000);
+  assert.equal(nb, 2000000);
+  assert.deepEqual(pricing.bandPrices(t, nb, 50000), [1000000, 1234567, 2000000]);
+});
+
+test('pricing methods: Fibonacci, fixed markup over cost, band prices typed in (Amr 2026-12-10)', () => {
+  const t = () => ({ refBand: 1, bands: [{ min: 0, max: 499, mult: 0.5 }, { min: 500, max: 599, mult: 1 }, { min: 600, max: 699, mult: 1.5 },
+    { min: 700, max: 799, mult: 2 }, { min: 800, max: 899, mult: 3, negotiable: true }, { min: 900, max: 1000, mult: 4 }] });
+  assert.deepEqual(pricing.fibonacciMultipliers(t(), 2), [0.5, 1, 1.5, 2.5, 3, 4]);
+  assert.deepEqual(pricing.fibonacciMultipliers(t(), 1), [0.5, 1, 2, 3, 3, 5]);
+  assert.deepEqual(pricing.fibonacciMultipliers(t(), 5), [0.5, 1, 1.6, 2.6, 3, 4.2]);
+  assert.deepEqual(pricing.markupPrices(t(), [10000, 20000, 30000, 45000, 50000, null], 3, 10000), [30000, 60000, 90000, 140000, null, null]);
+  const tb = t();
+  const nb = pricing.setBandPrices(tb, [null, 1000000, 1234567, 2000000, null, null], 0, 50000);
+  assert.equal(nb, 1000000);
+  assert.deepEqual(pricing.bandPrices(tb, nb, 50000), [500000, 1000000, 1234567, 2000000, null, 4000000]);
+  assert.equal(tb.bands[2].exact, true);
+  assert.equal(tb.bands[3].exact, undefined);
+  // a new list price from the listed band; bands without a price keep their multiplier
+  const t2 = t();
+  assert.equal(pricing.setBandPrices(t2, [null, 2000000, null, null, null, null], 1000000, 50000), 2000000);
+  assert.deepEqual(pricing.bandPrices(t2, 2000000, 50000), [1000000, 2000000, 3000000, 4000000, null, 8000000]);
+});
+
+test('new tables start at 500-599: bands under 500 are off by default (Amr 2026-12-10)', () => {
+  const t = { refBand: 2, bands: [{ min: 0, max: 399, mult: 0.2 }, { min: 400, max: 499, mult: 0.5 }, { min: 500, max: 599, mult: 1 }, { min: 600, max: 699, mult: 1.5 }] };
+  const d = pricing.dropLow(t);
+  assert.deepEqual(d.bands.map((b) => b.min), [500, 600]);
+  assert.equal(d.refBand, 0);
+  assert.equal(t.bands.length, 4, 'the source table is not changed');
+  // a table listed below 500 is kept whole
+  assert.equal(pricing.dropLow({ refBand: 1, bands: t.bands }).bands.length, 4);
+});
+
+test('new listings start on Match market prices; existing and loaded listings keep theirs (Amr 2026-12-11)', () => {
+  const a = listing.newPricing(), b = listing.newPricing();
+  assert.deepEqual(a, { method: 'market', marketMode: 'match', autoMatch: true });
+  assert.notEqual(a, b); // a fresh object each time: the Pricing card fills defaults into it
+  const made = listing.newListing({ pricing: listing.newPricing() });
+  assert.equal(made.pricing.method, 'market');
+  // the model default stays unset: imports, syncs and copies made with newListing() get no auto match
+  assert.equal(listing.newListing().pricing, undefined);
+  const old = listing.newListing({ pricing: { method: 'manual' } });
+  listing.normalize(old);
+  assert.deepEqual(old.pricing, { method: 'manual' });
+  const plain = listing.newListing(); listing.normalize(plain);
+  assert.equal(plain.pricing, undefined);
+});
+
+test('tiers: listings show quality as 5xx, 6xx… instead of exact ranges; the app keeps exact numbers (Amr, 2026-12-19)', () => {
+  const r = (min, max) => pricing.tierRange({ min, max });
+  assert.equal(r(500, 599), '5xx'); assert.equal(r(500, 699), '5xx-6xx'); assert.equal(r(800, 1000), '8xx-9xx');
+  assert.equal(r(900, 949), '90x-94x'); assert.equal(r(950, 1000), '95x+'); assert.equal(r(0, 499), 'Below 5xx');
+  assert.equal(r(612, 655), '612-655', 'ranges off the tens keep their numbers');
+  assert.equal(pricing.tierLabel({ min: 700, max: 799 }, 'rarity'), 'Rare (7xx)');
+  assert.equal(pricing.tierLabel({ min: 950, max: 1000 }, 'rarity'), 'Mythic (95x+)');
+  assert.equal(pricing.tierLabel({ min: 700, max: 799, label: 'Mine' }), 'Mine');
+  assert.equal(pricing.bandLabel({ min: 700, max: 799 }, 'rarity'), 'Rare (700-799)', 'the app still shows exact ranges');
+  assert.equal(pricing.tierText('Legendary (900-949)'), 'Legendary (90x-94x)', 'stored order-line labels for the invoice');
+  // titles: tiers round-trip through the quality suffix, also the '+' that sanitizeTitle drops
+  assert.equal(listing.stripQualitySuffix('X - Legendary Q90x-94x price - band prices in description'), 'X');
+  assert.equal(listing.stripQualitySuffix('X - Mythic Q95x price - band prices in description'), 'X');
+  assert.equal(listing.stripQualitySuffix('X - Q5xx price - band prices in description'), 'X');
+  // market scans read tiers too
+  assert.equal(pricing.parseQuality('FS-9 Q5xx'), 550); assert.equal(pricing.parseQuality('Q90x-94x'), 925);
+  assert.equal(pricing.parseQuality('Q95x+'), 975); assert.equal(pricing.parseQuality('Q860'), 860);
+  // pricing image
+  const tbl = { name: 't', refBand: 0, bands: [{ min: 500, max: 599, mult: 1 }, { min: 900, max: 949, mult: 2 }] };
+  assert.deepEqual(compose.pricingRows(tbl, { label: (b) => pricing.tierLabel(b, 'rarity') }).rows.map((x) => x[0]), ['Common (5xx)', 'Legendary (90x-94x)']);
+});
+
+test('crafting: armour temperature limits scale their distance from 21 °C, shown in °C (in game, Tailwind helmet, Q889 Silicon)', () => {
+  const c = crafting.fromBlueprint({ id: 3543, item_stats: { temperature_resistance: { min: -30, max: 60 } }, ingredients: [{ slot: 'SUIT UNDERLAY', options: [{ name: 'Silicon', quantity_scu: 0.03 }],
+    quality_effects: [{ stat: 'Max Temp', quality_min: 0, quality_max: 1000, modifier_at_min: 0.8, modifier_at_max: 1.2, type: 'multiplicative' },
+      { stat: 'Min Temp', quality_min: 0, quality_max: 1000, modifier_at_min: 0.8, modifier_at_max: 1.2, type: 'multiplicative' }] }] });
+  assert.deepEqual(c.base, { 'Max Temp': 60, 'Min Temp': -30 });
+  // the game showed +66.07 °C and -37.94 °C
+  assert.deepEqual(crafting.bandLines(c, { min: 889, max: 889 }, { list: true }), ['Max Temp: +6.1 °C (66.1 °C)', 'Min Temp: -7.9 °C (-37.9 °C)']);
+  assert.equal(crafting.stale(c), false);
+  const old = JSON.parse(JSON.stringify(c)); delete old.base;
+  assert.equal(crafting.stale(old), true, 'snapshots without base temperatures are fetched again');
+});
+
+test('crafting: slot deltas add (in game, Abrade Scraper Module Radius 3.50 -> 4.01 at Case Q970, Wiring Q917, Ocular Q778)', () => {
+  const eff = (stat, a, b, slot) => ({ stat, qmin: 0, qmax: 1000, atMin: a, atMax: b, type: 'multiplicative', slot });
+  const c = { effects: [eff('Radius', 0.95, 1.05, 0), eff('Radius', 0.95, 1.05, 1), eff('Radius', 0.9, 1.1, 2)] };
+  const q = [970, 917, 778];
+  const total = c.effects.reduce((s, e) => s + crafting.effectAt(e, q[e.slot]) - 1, 0);
+  assert.equal((3.5 * (1 + total)).toFixed(2), '4.01');
+  assert.ok(Math.abs(crafting.bonusAt(c, 'Radius', 1000) - 0.2) < 1e-9);
+});
+
+test('crafting: Recoil Smoothness and Handling are shown as gains, Kick as a drop (in game, Skarnov "Raider Camo" Rifle)', () => {
+  const ing = (slot, mat, stats, a, b) => ({ slot, options: [{ name: mat, quantity_scu: 0.04 }], quality_effects: stats.map((stat) => ({ stat, quality_min: 0, quality_max: 1000, modifier_at_min: a, modifier_at_max: b, type: 'multiplicative' })) });
+  const c = crafting.fromBlueprint({ id: 3723, ingredients: [ing('FRAME', 'Corundum', ['Recoil Smoothness', 'Recoil Handling', 'Recoil Kick'], 1.4, 0.6),
+    ing('WIRING', 'Copper', ['Fire Rate'], 0.88, 1.12), ing('LENSES', 'Sadaryx', ['Impact Force'], 0.925, 1.075)] });
+  // the game, Frame Q904 / Wiring Q917 / Lenses Q940: Fire Rate 375 -> 412.53 RPM, Impact Force +6.60%, Kick -32.32%, Smoothness and Handling +32.32%
+  assert.deepEqual(crafting.bandLines(c, { min: 904, max: 904 }, { list: true }),
+    ['Recoil Smoothness: +32.3%', 'Recoil Handling: +32.3%', 'Recoil Kick: -32.3%', 'Fire Rate: +9.7%', 'Impact Force: +6.1%']);
+  assert.equal((375 * (1 + crafting.bonusAt(c, 'Fire Rate', 917))).toFixed(2), '412.53');
+  assert.equal((crafting.bonusAt(c, 'Impact Force', 940) * 100).toFixed(2), '6.60');
 });

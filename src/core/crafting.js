@@ -57,7 +57,33 @@
         slots.push({ name: String(g.slot || g.slot_name || 'Slot ' + (idx + 1)), material: materialOf(g), quantity: qu.quantity, unit: qu.unit });
       }
     });
-    return { id: bp.id, name: bp.name || '', version: bp.version || '', slots: slots, effects: effects, materials: materials };
+    const out = { id: bp.id, name: bp.name || '', version: bp.version || '', slots: slots, effects: effects, materials: materials };
+    const tr = bp.item_stats && bp.item_stats.temperature_resistance;
+    if (tr && isFinite(Number(tr.max)) && isFinite(Number(tr.min))) out.base = { 'Max Temp': Number(tr.max), 'Min Temp': Number(tr.min) };
+    return out;
+  }
+
+  /** Armour temperature limits do not scale the shown degrees: the game scales their distance from 21 °C. Checked in
+   *  game (Amr, 2026-12-19): a Tailwind helmet, -30 to +60 °C, crafted with Q889 Silicon (x1.1556) shows -37.94 and
+   *  +66.07 °C, i.e. 21 + (t - 21) x 1.1556 for both, which is +10% on the max and +26% on the min, never +15.6% on
+   *  either. So these stats are shown in °C from the blueprint's base limits (`craft.base`). */
+  const TEMP_PIVOT = 21;
+  /** Stats the game shows with the sign flipped: the blueprint lowers them (x1.4 at Q0 to x0.6 at Q1000) and the
+   *  kiosk shows that drop as a gain. Checked in game (Amr, 2026-12-22): a Skarnov "Raider Camo" Rifle with Q904
+   *  Corundum in the Frame (x0.677) shows Recoil Kick -32.32% but Recoil Smoothness and Recoil Handling +32.32%. */
+  const SHOWN_NEGATED = /^recoil (smoothness|handling)$/i;
+  function shownSign(stat) { return SHOWN_NEGATED.test(String(stat).trim()) ? -1 : 1; }
+  function isTemp(stat) { return /^(max|min) temp/i.test(String(stat)); }
+  /** Base value of a degree stat on this snapshot, or null when the stat is not one or the snapshot predates `base`. */
+  function tempBase(craft, stat) {
+    if (!isTemp(stat) || !craft || !craft.base) return null;
+    const v = craft.base[stat];
+    return isFinite(v) ? v : null;
+  }
+  // +6.07 -> "+6.1", -7.94 -> "-7.9", 0.04 -> "0"
+  function fmtDeg(v) {
+    const n = Math.round(v * 10) / 10;
+    return n === 0 ? '0' : (n > 0 ? '+' : '') + n;
   }
 
   function linear(e, q) {
@@ -95,7 +121,9 @@
    *  listing editor fetches the blueprint again. */
   function stale(craft) {
     if (!craft || !craft.effects) return false;
-    return !(craft.slots && craft.slots.length) || craft.effects.some(function (e) { return flatUnit(e.stat) && !(e.ranges && e.ranges.length); });
+    return !(craft.slots && craft.slots.length) || craft.effects.some(function (e) {
+      return (flatUnit(e.stat) && !(e.ranges && e.ranges.length)) || (isTemp(e.stat) && tempBase(craft, e.stat) == null);
+    });
   }
 
   /** Stat names in blueprint order, each once. */
@@ -106,15 +134,17 @@
   }
 
   /** Total change of one stat at quality q, assuming every material is at quality q: a fraction (0.02 = +2%), or for
-   *  flat stats (flatUnit) a count of units (+2 pips). Several slots can scale the same stat: multiplicative modifiers
-   *  multiply, additive ones add. */
+   *  flat stats (flatUnit) a count of units (+2 pips). Several slots can scale the same stat: their deltas add (x1.047
+   *  and x1.042 make +8.9%, not +9.1%). Checked in game on the Abrade Scraper Module (Amr, 2026-12-19): Radius 3.50
+   *  with Case Q970, Wiring Q917, Ocular Enhancer Q778 shows 4.01, which adding gives and multiplying (4.03) does not;
+   *  SC Blueprint Finder says the same. */
   function bonusAt(craft, stat, q) {
-    let mult = 1, add = 0;
+    let add = 0;
     craft.effects.forEach(function (e) {
       if (e.stat !== stat) return;
-      if (e.type === 'additive') add += effectAt(e, q); else mult *= effectAt(e, q);
+      add += e.type === 'additive' ? effectAt(e, q) : effectAt(e, q) - 1;
     });
-    return mult - 1 + add;
+    return add;
   }
 
   /** [{ stat, lo, hi }]: each stat's change at the band's lowest and highest quality. */
@@ -155,14 +185,14 @@
       if (e.stat !== stat) return;
       const k = e.slot != null ? e.slot : bySlot.length;
       let x = bySlot.filter(function (y) { return y.k === k; })[0];
-      if (!x) { x = { k: k, mult: [1, 1], add: [0, 0] }; bySlot.push(x); }
+      if (!x) { x = { k: k, add: [0, 0] }; bySlot.push(x); }
       [band.min, band.max].forEach(function (q, j) {
-        if (e.type === 'additive') x.add[j] += effectAt(e, q); else x.mult[j] *= effectAt(e, q);
+        x.add[j] += e.type === 'additive' ? effectAt(e, q) : effectAt(e, q) - 1;
       });
     });
     if (bySlot.length < 2) return '';
     const parts = bySlot.map(function (x) {
-      const lo = x.mult[0] - 1 + x.add[0], hi = x.mult[1] - 1 + x.add[1];
+      const sg = shownSign(stat), lo = sg * x.add[0], hi = sg * x.add[1];
       const a = flat ? fmtUnits(lo) : fmtPct(lo), b = flat ? fmtUnits(hi) : fmtPct(hi);
       if (a === '0' && b === '0') return '';
       const slot = craft.slots && craft.slots[x.k] ? titleCase(craft.slots[x.k].name) : 'Slot ' + (x.k + 1);
@@ -175,11 +205,26 @@
   /** One entry per changed stat for a band, e.g. 'Impact Force +4 to +6.1% (Cycler +2 to +3%, Barrel +2 to +3%)'.
    *  opts.list (description layout): 'Stat: change', every stat on its own line, even when several share the same
    *  numbers (Amr, 2026-11-30: the three recoil stats each get a line). */
+  /** A degree stat's change across a band: "+4.8 to +6.3 °C (64.8 to 66.3 °C)"; '' when it is unchanged. */
+  function tempText(base, lo, hi) {
+    const dl = (base - TEMP_PIVOT) * lo, dh = (base - TEMP_PIVOT) * hi;
+    const a = fmtDeg(dl), b = fmtDeg(dh);
+    if (a === '0' && b === '0') return '';
+    const vl = String(Math.round((base + dl) * 10) / 10), vh = String(Math.round((base + dh) * 10) / 10);
+    return (a === b ? b : a + ' to ' + b) + ' °C (' + (vl === vh ? vh : vl + ' to ' + vh) + ' °C)';
+  }
   function bandLines(craft, band, opts) {
     const list = opts && opts.list;
     const parts = [];
     bandBonuses(craft, band).forEach(function (b) {
-      const t = changeText(b.stat, b.lo, b.hi);
+      const base = tempBase(craft, b.stat);
+      if (base != null) {
+        const tt = tempText(base, b.lo, b.hi);
+        if (tt) parts.push(b.stat + (list ? ': ' : ' ') + tt);
+        return;
+      }
+      const sg = shownSign(b.stat);
+      const t = changeText(b.stat, sg * b.lo, sg * b.hi);
       if (t) parts.push(b.stat + (list ? ': ' : ' ') + t + slotSplit(craft, b.stat, band));
     });
     return parts;
@@ -209,5 +254,5 @@
     return list.sort(function (a, b) { return a.material.localeCompare(b.material) || a.q - b.q; });
   }
 
-  return { orderMaterials, fromBlueprint, materialOf, quantityOf, rangesOf, effectAt, flatUnit, stale, points, stats, bonusAt, bandBonuses, fmtPct, fmtUnits, changeText, bandLines, bandText };
+  return { shownSign, TEMP_PIVOT, isTemp, tempBase, tempText, orderMaterials, fromBlueprint, materialOf, quantityOf, rangesOf, effectAt, flatUnit, stale, points, stats, bonusAt, bandBonuses, fmtPct, fmtUnits, changeText, bandLines, bandText };
 });

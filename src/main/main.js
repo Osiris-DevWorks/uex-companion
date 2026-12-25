@@ -226,6 +226,27 @@ function register() {
   });
   // The user's negotiations (sales history) for "Sales at this price"; core/sales.js reads them.
   handle('live:negotiations', async () => lookups().negotiations());
+  // Deals tab: which of the deals' listings UEX no longer returns (deleted; GET /marketplace_listings?id= comes back
+  // empty). The website hides deals on those, so the tab does too (Amr 2026-12-17). A gone listing stays gone for the
+  // session; one still there is re-checked after 30 minutes; a failed check reports nothing, so the deal stays.
+  const listingSeen = {};
+  handle('deals:listingsGone', async (a) => {
+    const ids = Array.from(new Set(((a && a.ids) || []).map(Number).filter((n) => n > 0)));
+    const now = Date.now(), todo = ids.filter((id) => { const c = listingSeen[id]; return !c || (!c.gone && now - c.at > 1800000); });
+    const c = lookups();
+    for (let i = 0; i < todo.length; i += 4) {
+      await Promise.all(todo.slice(i, i + 4).map(async (id) => {
+        try {
+          // ?id= answers with the listing itself (an object) when it exists, an empty list when it does not
+          const d = await c.listings({ id: id }), rows = Array.isArray(d) ? d : d ? [d] : [];
+          listingSeen[id] = { gone: !rows.some((r) => r && Number(r.id) === id), at: Date.now() };
+        }
+        catch (e) { logger.warn('deals:listingsGone', e, { id: id }); }
+      }));
+    }
+    const gone = {}; ids.forEach((id) => { if (listingSeen[id] && listingSeen[id].gone) gone[id] = true; });
+    return gone;
+  });
   // Deals tab: one deal's messages, and a reply. The renderer confirms every reply with the user before calling this.
   handle('deals:messages', async (a) => lookups().negotiationMessages(a.hash ? { hash: a.hash } : { id_negotiation: a.id }));
   handle('deals:send', async (a) => {
@@ -272,6 +293,36 @@ function register() {
         price: Number(r.price != null ? r.price : r.price_unit),
       };
     }).filter((o) => o.quality > 0 && o.price > 0);
+  });
+
+  // Other sellers' active sell listings of one material (Source materials in a deal's order; Amr 2026-12-04).
+  // a = { idItem }. Sold-out and your own listings are left out; quality from the field, else the title/description.
+  handle('market:materialListings', async (a) => {
+    const c = lookups();
+    const rows = await c.listings({ id_item: a.idItem, operation: 'sell' });
+    const me = await myUsername(c).catch(() => '');
+    return rows.filter((r) => !Number(r.is_sold_out) && !(me && r.user_username === me)).map((r) => {
+      const q = Number(r.quality);
+      return { id: Number(r.id), slug: String(r.slug || ''), title: String(r.title || ''), seller: String(r.user_name || r.user_username || ''),
+        price: Number(r.price) || 0, currency: String(r.currency || 'UEC'), unit: String(r.unit || ''), location: String(r.location || ''),
+        quality: q > 1 ? q : pricingLib.parseQuality(r.title) || pricingLib.parseQuality(r.description) || 0,
+        inStock: r.in_stock == null ? null : Number(r.in_stock), added: Number(r.date_added) * 1000 || 0 };
+    });
+  });
+
+  // Every other player's listing of one material, sell (active and sold out) and buy, for the cost-to-craft range
+  // in an order's Materials needed (core deals.matPrice; Amr 2026-12-19). a = { idItem }. Your own listings left out.
+  handle('market:materialPrices', async (a) => {
+    const c = lookups();
+    const rows = await c.listings({ id_item: a.idItem });
+    const me = await myUsername(c).catch(() => '');
+    return (Array.isArray(rows) ? rows : []).filter((r) => !(me && r.user_username === me)).map((r) => {
+      const q = Number(r.quality);
+      return { id: Number(r.id), slug: String(r.slug || ''), title: String(r.title || ''), op: String(r.operation || 'sell'),
+        soldOut: Number(r.is_sold_out) === 1, price: Number(r.price) || 0, currency: String(r.currency || 'UEC'), unit: String(r.unit || ''),
+        quality: q > 1 ? q : pricingLib.parseQuality(r.title) || pricingLib.parseQuality(r.description) || 0,
+        updated: (Number(r.date_modified) || Number(r.date_added) || 0) * 1000 };
+    });
   });
 
   // Tier averages from UEX (one record per item + quality tier), as observations. a = { idItem } or { idCategory }.

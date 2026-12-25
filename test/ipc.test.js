@@ -24,7 +24,7 @@ const call = (n, a) => handlers[n]({}, a);
 const L = require('../src/core/listing');
 
 test('all expected IPC handlers are registered', () => {
-  for (const n of ['store:load', 'creds:set', 'creds:test', 'listing:preview', 'listing:post', 'listing:repost', 'listing:delete', 'catalog:sync', 'market:observations', 'imagegen:generate', 'open:external', 'csv:exportListings', 'image:data', 'image:cutout', 'image:saveComposite', 'assets:info', 'open:assetFolder', 'log:get', 'live:fetchMine', 'image:download', 'image:enhance', 'image:crop', 'open:reveal', 'market:averages', 'log:error', 'open:logFile', 'market:tierPrices', 'market:stats', 'store:saveDrafts', 'craft:search', 'craft:blueprint', 'live:negotiations', 'deals:messages', 'deals:send', 'live:setStock', 'market:commodityPrices', 'blueprints:scan', 'image:import', 'wiki:imageSearch', 'wiki:imageFetch', 'update:check', 'update:download', 'update:install', 'update:openRelease'])
+  for (const n of ['store:load', 'creds:set', 'creds:test', 'listing:preview', 'listing:post', 'listing:repost', 'listing:delete', 'catalog:sync', 'market:observations', 'imagegen:generate', 'open:external', 'csv:exportListings', 'image:data', 'image:cutout', 'image:saveComposite', 'assets:info', 'open:assetFolder', 'log:get', 'live:fetchMine', 'image:download', 'image:enhance', 'image:crop', 'open:reveal', 'market:averages', 'log:error', 'open:logFile', 'market:tierPrices', 'market:stats', 'market:materialListings', 'market:materialPrices', 'store:saveDrafts', 'craft:search', 'craft:blueprint', 'live:negotiations', 'deals:messages', 'deals:listingsGone', 'deals:send', 'live:setStock', 'market:commodityPrices', 'blueprints:scan', 'image:import', 'wiki:imageSearch', 'wiki:imageFetch', 'update:check', 'update:download', 'update:install', 'update:openRelease'])
     assert.ok(handlers[n], n);
 });
 
@@ -175,4 +175,21 @@ test('wizard drafts persist in data.json and come back with store:load', async (
   assert.deepEqual((await call('store:load')).data.wizardDrafts, [d]);
   await call('store:saveDrafts', { drafts: 'junk' });
   assert.deepEqual((await call('store:load')).data.wizardDrafts, []);
+});
+
+test('deals:listingsGone: listings UEX no longer returns are gone; failed checks report nothing', async () => {
+  await call('creds:set', { token: 'T', secret: 'x'.repeat(40) });
+  const asked = [];
+  global.fetch = async (url) => {
+    const id = Number(new URL(url).searchParams.get('id')); asked.push(id);
+    if (id === 3) return { ok: false, status: 500, text: async () => 'boom' };
+    const data = id === 1 ? { id: 1, title: 'still here' } : id === 4 ? [{ id: 4 }] : [];
+    return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok', data }) };
+  };
+  const r = await call('deals:listingsGone', { ids: [1, 2, 2, 3, 4, 0] });
+  assert.deepEqual(r.data, { 2: true });
+  const n = asked.length;
+  const again = await call('deals:listingsGone', { ids: [1, 2] });
+  assert.deepEqual(again.data, { 2: true });
+  assert.equal(asked.length, n, 'cached: no new lookups within 30 minutes');
 });

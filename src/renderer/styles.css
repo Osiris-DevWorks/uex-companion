@@ -147,7 +147,11 @@ button.b.chip { opacity: .55; padding: 1px 7px; } button.b.chip.on { opacity: 1;
 /* Deals tab */
 .navcount { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--warn); color: #06121f; font-size: 11px; font-weight: 700; text-align: center; }
 .dealsgrid { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 14px; align-items: start; }
-.deallist { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 170px); overflow: auto; }
+.dealcol { display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 170px); min-height: 0; }
+.deallist { display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto; min-height: 120px; overflow: auto; }
+.closelist { flex: 0 0 auto; max-height: 38vh; overflow: auto; padding: 8px 10px; }
+.closelist h3 { margin: 0 0 6px; }
+.closelist ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; }
 .dealitem { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
 .dealitem:hover { background: var(--panel2); } .dealitem.sel { border-color: var(--accent); }
 .dealitem .snippet { margin-top: 3px; color: var(--text); opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -165,7 +169,7 @@ button.b.chip { opacity: .55; padding: 1px 7px; } button.b.chip.on { opacity: 1;
 .order select { width: auto; max-width: 260px; }
 .order input.qty { width: 64px; } .order input.price { width: 120px; }
 .ordertbl { width: 100%; border-collapse: collapse; margin: 8px 0; } .ordertbl th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; }
-.ordertbl td, .ordertbl th { padding: 3px 6px 3px 0; } .ordertbl td.num { text-align: right; }
+.ordertbl td, .ordertbl th { padding: 3px 6px 3px 0; } .ordertbl td.num, .ordertbl th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ordersum { text-align: right; } .ordersum .total { font-weight: 700; font-size: 15px; }
 .hidesel { width: auto; }
 .order .pickwrap { position: relative; flex: 1 1 260px; min-width: 220px; }
@@ -187,3 +191,45 @@ button.b.chip { opacity: .55; padding: 1px 7px; } button.b.chip.on { opacity: 1;
 .stockpill { padding: 1px 8px; font-size: 11px; margin-left: 4px; }
 .stockpill.in { color: var(--ok); border-color: var(--ok); }
 .stockpill.out { color: var(--bad); border-color: var(--bad); }
+.ordertbl td.nowrap { white-space: nowrap; }
+.sourcemats { display: flex; flex-direction: column; gap: 10px; max-height: 70vh; overflow: auto; min-width: 720px; }
+.sourcemats h3 { margin: 0 0 4px; }
+.sourcemats tr.muted td { opacity: .65; }
+/* Listings: Wizard / Manual toggle above the wizard or the list + editor (wizard.js listingsTab) */
+.modebar { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; margin: 8px 8px 0; }
+.modebar .seg { display: inline-flex; }
+.modebar .seg .b { border-radius: 0; } .modebar .seg .b:first-child { border-radius: 6px 0 0 6px; } .modebar .seg .b:last-child { border-radius: 0 6px 6px 0; }
+.modebar .seg .b.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.modebody { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.wtb.link { cursor: pointer; } .wtb.link:hover { text-decoration: underline; }
+.pctin { width: 70px; } .wtbdialog table { margin: 8px 0; }
+.dealsearch { width: 190px; }
+/* Pricing card (renderer/pricecard.js) */
+.pricecard > .row { margin: 6px 0; } .pricecard > .row > input, .pricecard > .row > select { width: auto; min-width: 140px; }
+.pricecard > .row > input.num { width: 11em; } .pricecard td input.num { width: 8em; padding: 4px 6px; }
+.pricecard details { margin-top: 12px; } .pricecard summary { cursor: pointer; color: var(--muted, inherit); padding: 6px 0; }
+.pricecard .previewnote { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 8px 0; background: var(--panel2); } .pricecard input.newprice { border-color: var(--accent); font-weight: 600; }
+.pricecard .mkarrows { display: inline-flex; gap: 2px; margin-left: 4px; } .pricecard .mkarrows button { padding: 0 5px; font-size: 10px; line-height: 16px; }
+.pricecard input.num.pct { width: 5em; min-width: 0; }
+.pricecard td input.num.mk { width: 5.5em; min-width: 0; padding: 2px 4px; }
+/* Stock quantity (Amr 2026-12-10): row box on Published listings, bulk strip number, live field in the editor */
+.stockbox { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 2px 22px; padding: 6px 8px; border: 1px solid var(--line, #333); border-radius: 6px; font-size: 12px; }
+input.stocknum { width: 72px; }
+.stockf { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.stockrow { display: flex; gap: 6px; align-items: center; } .stockrow input { width: 90px; }
+.small.bad { color: var(--bad); }
+.stockquick { display: flex; gap: 6px; align-items: center; }
+/* Blueprints: market facts remembered from an earlier check (last known) */
+.stale { color: var(--muted); font-style: italic; }
+/* Requisition list (Deals header, Amr 2026-12-11) */
+.reqdlg { min-width: 0; } /* .wide: the modal box grows to min(1280px, 96vw); nothing here may force a horizontal scroll (Amr 2026-12-11) */
+.reqdlg .ordertbl td.small { white-space: normal; overflow-wrap: anywhere; }
+.reqdlg .sourcemats, .wide > .sourcemats { min-width: 0; }
+.reqbody { display: flex; flex-direction: column; gap: 6px; max-height: 72vh; overflow: auto; }
+.reqcols { flex-wrap: wrap; gap: 12px; padding: 6px 10px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
+.reqcols label.chk { gap: 4px; }
+.reqtable th.num { text-align: right; }
+.reqtable tr.reqtotal td, .ordermats tr.reqtotal td { border-top: 1px solid var(--line); font-weight: 600; padding-top: 6px; }
+label.chk.reqdeal { align-items: flex-start; padding: 3px 0; }
+.bad-text { color: var(--bad); }
+.ordermats .ordertbl td.num, .ordermats .ordertbl th.num { white-space: nowrap; padding-right: 12px; }

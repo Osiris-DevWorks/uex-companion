@@ -1,9 +1,9 @@
 /* Listing wizard: builds a listing the way the existing ones are made, step by step, then shows a mockup to approve.
  *   1 Item       UEX catalog search (same as the editor) -> id_item, id_category, title
  *   2 Images     product photos + how to use them: composed on the template (cut-out + caption), framed, or as-is
- *   3 Pricing    quality-tiered: best multiplier table (market.bestTable) (optionally started at 600-699,
- *                pricing.startAt) + a base price for its first band picked from
- *                market.basePriceOptions; or no quality ratings: a single price and a written description
+ *   3 Pricing    quality-tiered: the listing editor's own Pricing card (views.pricingSection, Amr 2026-12-10),
+ *                started from the best multiplier table (market.bestTable) and the first market.basePriceOptions
+ *                price; or no quality ratings: a single price and a written description
  *   4 Options    hidden, source, availability, stock, expiry, location, extra text
  *   5 Review     images are produced (cut-outs, enhancement, composer), then a mockup of the listing as it will be
  *                posted; approve to post, or save it as a draft in Listings.
@@ -23,31 +23,12 @@
   function fresh() {
     const l = L.newListing();
     return { id: 'W' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), step: 0, l: l, sources: [], mode: 'compose', layout: 'auto',
-      quality: true, startQ: 500, pricingImage: true, includeOriginals: false, priceKey: '', customPrice: null, info: null, table: null, carried: null, options: null,
+      quality: true, startQ: 500, pricingImage: false, includeOriginals: false, priceKey: '', customPrice: null, info: null, table: null, carried: null, options: null,
       built: false, dirty: true, mc: market.context(), q: '' };
   }
   function W() { if (!S.wizard) S.wizard = fresh(); return S.wizard; }
   // The session's multiplier table: the best table found, started at 600-699 when 500-599 is in-game store stock.
   function tableFor(w) { return w.info && (w.startQ === 600 && P.startAt(w.info.table, 600) || w.info.table); }
-  // The session's own copy of that table, edited in the Quality & price step (reset when the item, the starting band
-  // or the lookups change, since those pick a new table).
-  function wTable(w) {
-    if (!w.table && w.info) { w.table = tables.clone(tableFor(w)); w.baseTable = null; w.manualTable = false; w.weighted = false; }
-    if (w.table && !w.baseTable) w.baseTable = tables.clone(w.table);
-    weigh(w);
-    return w.table;
-  }
-  // Crafted items (blueprint attached) get the bonus-weighted multipliers on the step's table, fitted to the market
-  // table it started from (w.baseTable), until the user edits the table by hand (w.manualTable).
-  function weigh(w) {
-    if (!w.table || !w.baseTable || w.manualTable) return;
-    const crafted = w.l.craft && (w.l.craft.effects || []).length;
-    if (!crafted && !w.weighted) return;
-    // blueprint removed after weighting: back to the market table
-    const m = crafted ? UEX.valuation.modelTable(w.baseTable, w.l.craft, null, S.settings.statWeights) : { table: w.baseTable };
-    w.table.bands.forEach(function (b, i) { if (m.table.bands[i]) b.mult = m.table.bands[i].mult; });
-    w.weighted = !!crafted;
-  }
   // Price options saved by an older version are recomputed (v2: the 500-599 floor when listing from 600-699).
   const OPTIONS_V = 2;
   // The list price picked in the Quality & price step: a market option, the carried-over price, or a custom one.
@@ -56,27 +37,30 @@
     if (w.priceKey === 'carried') return w.carried && w.carried.price;
     return ((w.options || []).find(function (o) { return o.key === w.priceKey; }) || {}).price;
   }
-  /** Switches the starting band without repricing: every band keeps the price it had, offered (and picked) as the
-   *  carried-over option w.carried; the market options are then researched for the new listed band. */
-  function switchStart(w, v) {
-    const t = w.table, p = Number(chosenPrice(w)) || 0, step = w.l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : w.l.priceStep;
-    const from = t ? P.bandLabel(t.bands[t.refBand]) : '';
-    w.startQ = v; w.options = null; w.priceKey = ''; w.carried = null; w.table = null; w.baseTable = null; w.weighted = false; w.dirty = true;
-    if (!t || !(p > 0)) return;
-    if (v === 600) {
-      const kept = P.startAtPrice(t, 600, p, step);
-      if (kept) { w.table = kept.table; w.carried = { price: kept.base, from: from }; }
-    } else if (w.info) {
-      // back to the full table: the listed band's price converted through the full table's multipliers
-      const full = w.info.table, a = P.bandForQuality(full, t.bands[t.refBand].min);
-      if (a >= 0 && full.bands[a].mult > 0) w.carried = { price: P.roundTo(p * full.bands[full.refBand].mult / full.bands[a].mult, step), from: from };
+  /** Starts the Quality & price step's pricing on the listing itself (l.table, l.price; from v1.9.34 the step is the
+   *  listing editor's Pricing card): the best table found and the first market price above the 500-599 floor (none:
+   *  the card asks for it). A draft from before v1.9.34 kept its table and price on the session: they carry over. */
+  function seed(w) {
+    const l = w.l;
+    let price;
+    if (w.table) {
+      l.table = tables.clone(w.table); price = Number(chosenPrice(w));
+      l.valuation = UEX.valuation.isCrafted(l) && w.baseTable
+        ? { baseTable: tables.clone(w.baseTable), weights: {}, materials: {}, multiplier: 1, uexPrice: price > 0 ? price : null, manual: !!w.manualTable, rule: '' } : null;
+    } else {
+      l.table = tables.fresh(tableFor(w)); l.valuation = null;
+      price = (w.options || []).filter(function (o) { return !o.belowFloor; }).map(function (o) { return o.price; })[0];
     }
+    l.tableKey = w.info ? w.info.tableKey : ''; if (w.info && w.info.presetKey) l.presetKey = w.info.presetKey;
+    // new drafts start on Match market prices (Amr 2026-12-11); a pre-v1.9.34 draft keeps the price it carried over
+    l.pricing = w.table ? null : L.newPricing(); l.price = price > 0 ? price : null;
+    w.table = null; w.baseTable = null; w.manualTable = false; w.carried = null; w.priceKey = ''; w.customPrice = null;
   }
-  const STARTS = [{ v: 500, label: 'From 500-599', note: 'The usual start: the list price is for 500-599.' },
-    { v: 600, label: 'From 600-699', note: 'For items whose 5xx quality sells in in-game stores: 500-599 and below are left out of the table, and the list price is for 600-699.' }];
+  /** Forgets the step's pricing (new item, or the lookups run again): the step starts it afresh. */
+  function unseed(w) { w.info = null; w.table = null; w.carried = null; w.options = null; w.priceKey = ''; w.l.table = null; w.l.valuation = null; w.l.pricing = null; }
 
   // ---------------------------------------------------------------- drafts
-  const SAVED = ['id', 'step', 'l', 'sources', 'mode', 'layout', 'quality', 'startQ', 'pricingImage', 'includeOriginals', 'priceKey', 'customPrice', 'info', 'table', 'carried', 'options', 'optionsV', 'built', 'dirty', 'q', 'craftTried', 'baseTable', 'manualTable', 'weighted'];
+  const SAVED = ['id', 'step', 'l', 'sources', 'mode', 'layout', 'quality', 'startQ', 'pricingImage', 'includeOriginals', 'priceKey', 'customPrice', 'info', 'table', 'carried', 'options', 'optionsV', 'built', 'dirty', 'q', 'craftTried', 'baseTable', 'manualTable', 'weighted', 'fromManual'];
   function drafts() { if (!Array.isArray(S.wizardDrafts)) S.wizardDrafts = []; return S.wizardDrafts; }
   function worthSaving(w) { return !!(w && (w.l.id_item || w.sources.length)); }
   let savedLabel = null; // the header's "Draft saved …" text, refreshed when an autosave lands
@@ -168,6 +152,8 @@
           if (!(await ui.confirmBox('Discard this draft?', 'The wizard is cleared and its saved draft deleted. Images already produced stay in the listing folder.', 'Discard', true))) return;
           await dropDraft(w.id); S.wizard = null; S.nav('wizard');
         } })));
+      if (w.fromManual) pane.appendChild(h('div', { class: 'msg ok' }, 'Carried over from Manual: "' + (w.l.label || w.l.title || 'Untitled listing') + '". Finishing here updates that listing. ',
+        h('button', { class: 'b sm', text: 'Start a new listing instead', onclick: function () { S.wizard = fresh(); S.nav('wizard'); } })));
       pane.appendChild(h('div', { class: 'wsteps' }, STEPS.map(function (s, i) {
         return h('button', { class: 'wstep' + (i === w.step ? ' active' : i < w.step ? ' done' : ''), text: (i + 1) + '. ' + s, disabled: i > w.step, onclick: function () { go(i); } });
       })));
@@ -179,10 +165,12 @@
   }
 
   function nav(body, go, back, next, nextOk, nextLabel) {
+    const nextBtn = next != null ? h('button', { class: 'b primary', text: nextLabel || 'Next →', disabled: !nextOk, onclick: function () { go(next); } }) : null;
     body.appendChild(h('div', { class: 'row wnav' },
       back != null ? h('button', { class: 'b', text: '← Back', onclick: function () { go(back); } }) : null,
       h('div', { class: 'spacer' }),
-      next != null ? h('button', { class: 'b primary', text: nextLabel || 'Next →', disabled: !nextOk, onclick: function () { go(next); } }) : null));
+      nextBtn));
+    return nextBtn;
   }
 
   // ---------------------------------------------------------------- 1. item
@@ -205,7 +193,7 @@
           const changed = l.id_item !== i.id;
           l.id_item = i.id; l.id_category = i.id_category; L.applyDefaultUnit(l); const extra = found.dropped.split(' ').filter(function (x) { return i.name.toLowerCase().split(/\s+/).indexOf(x.toLowerCase()) < 0; }).join(' '); l.title = i.name + (extra ? ' ' + extra : ''); l.label = l.title;
           L.fillCompareItem(l, S.catalog, true);
-          if (changed) { w.info = null; w.table = null; w.carried = null; w.options = null; w.priceKey = ''; w.dirty = true; l.craft = null; w.craftTried = false; w.sources.forEach(function (s) { if (!s.edited) s.caption = ''; }); }
+          if (changed) { unseed(w); w.dirty = true; l.craft = null; w.craftTried = false; w.sources.forEach(function (s) { if (!s.edited) s.caption = ''; }); }
           go(0);
         } }));
       });
@@ -226,8 +214,7 @@
     body.appendChild(results);
     if (w.q) find();
     if (l.id_item) {
-      const preset = PR.items.find(function (i) { return i.itemId === l.id_item; });
-      body.appendChild(h('div', { class: 'msg ok', text: 'Selected: ' + l.title + ' (#' + l.id_item + ')' + (preset ? ' · has a preset table (' + preset.name + ')' : '') }));
+      body.appendChild(h('div', { class: 'msg ok', text: 'Selected: ' + l.title + ' (#' + l.id_item + ')' }));
       body.appendChild(h('div', { class: 'grid wide' },
         ui.field('Listing title (the quality suffix is added for you)', ui.bind(l, 'title', { onchange: function () { w.dirty = true; } })),
         ui.field('Local label (only in this app)', ui.bind(l, 'label'))));
@@ -301,21 +288,14 @@
       body.appendChild(h('label', { class: 'wopt' }, r, h('div', {}, h('b', { text: o.label }), h('div', { class: 'small muted', text: o.note }))));
     });
     const box = h('div');
-    if (w.quality) {
-      body.appendChild(h('h3', { text: 'Lowest quality you sell' }));
-      STARTS.forEach(function (o) {
-        const r = h('input', { type: 'radio', name: 'wstart', checked: (w.startQ || 500) === o.v });
-        r.addEventListener('change', function () { switchStart(w, o.v); go(2); });
-        body.appendChild(h('label', { class: 'wopt' }, r, h('div', {}, h('b', { text: o.label }), h('div', { class: 'small muted', text: o.note }))));
-      });
-    }
     body.appendChild(box);
 
     if (!w.quality) {
       box.appendChild(h('div', { class: 'grid wide' },
-        ui.field('Price (UEC)', ui.bind(l, 'price', { type: 'number', min: 0, onchange: function () { w.dirty = true; } })),
+        // the Next button is drawn once, so typing a price has to re-enable it (before v1.9.31 it stayed disabled)
+        ui.field('Price (UEC)', ui.bind(l, 'price', { type: 'number', min: 0, onchange: function () { w.dirty = true; if (nextBtn) nextBtn.disabled = !(Number(l.price) > 0); } })),
         ui.field('Description (the store footer is added below it)', ui.bind(l, 'descriptionManual', { area: true, rows: 5, onchange: function () { w.dirty = true; } }))));
-      nav(body, go, 1, 3, l.price > 0);
+      const nextBtn = nav(body, go, 1, 3, Number(l.price) > 0);
       return;
     }
 
@@ -344,81 +324,33 @@
     body.appendChild(next);
     (async function () {
       if (!w.info) w.info = await market.bestTable(l, w.mc);
-      if (!w.options || w.optionsV !== OPTIONS_V) {
-        // a draft's pick from older options may be one the floor now rules out: let the default choose again
-        if (w.options && w.priceKey !== 'custom' && w.priceKey !== 'carried') w.priceKey = '';
-        w.options = await market.basePriceOptions(l, wTable(w), w.mc, l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep, { fullTable: w.info.table });
-        w.optionsV = OPTIONS_V;
+      if (!l.table) {
+        if (!w.table && (!w.options || w.optionsV !== OPTIONS_V)) {
+          w.options = await market.basePriceOptions(l, tables.fresh(tableFor(w)), w.mc, l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep, { fullTable: w.info.table });
+          w.optionsV = OPTIONS_V;
+        }
+        if (S.wizard !== w || w.step !== 2) return; // navigated away meanwhile
+        seed(w);
       }
-      if (S.wizard !== w || w.step !== 2) return; // navigated away meanwhile
+      if (S.wizard !== w || w.step !== 2) return;
       status.remove();
-      const info = w.info, table = wTable(w), refLabel = P.bandLabel(table.bands[table.refBand]);
+      const info = w.info, refLabel = P.bandLabel(l.table.bands[l.table.refBand]);
       if (w.mc.failures.length) {
         box.appendChild(h('div', { class: 'msg warn' }, 'Some UEX lookups failed, so the table and price options may be missing market data: ' + w.mc.failures[0].slice(0, 160) + ' ',
-          h('button', { class: 'b sm', text: 'Retry lookups', onclick: function () { w.mc = market.context(); w.info = null; w.table = null; w.carried = null; w.options = null; w.priceKey = ''; w.dirty = true; go(2); } })));
-      }
-      if (l.craft && (l.craft.effects || []).length) {
-        box.appendChild(h('div', { class: 'msg ok', text: 'Weighted pricing (blueprint ' + l.craft.name + '): bands above the listed one are priced by their stat bonuses, weighted ' +
-          UEX.crafting.stats(l.craft).map(function (st) { return st + ' x' + UEX.valuation.statWeight(st, null, S.settings.statWeights); }).join(', ') +
-          ', with the curve fitted to the market table.' + (w.manualTable ? ' You edited the table by hand, so it is kept as you left it.' : ' Editing the table below switches that off.') + ' Production cost, markup and sales show in the listing once it is built.' }));
+          h('button', { class: 'b sm', text: 'Retry lookups', title: 'Looks everything up again and starts this step\'s pricing afresh', onclick: function () { w.mc = market.context(); unseed(w); w.dirty = true; go(2); } })));
       }
       box.appendChild(h('div', { class: 'msg ' + (info.thin ? 'warn' : 'ok'), text: 'Multiplier table: ' + info.source + (info.marketBands != null ? ' · ' + info.marketBands + ' of 6 bands from market data' : '') + (info.thin ? ' · thin, review it' : '') }));
-      if (w.startQ === 600 && !P.startAt(info.table, 600)) box.appendChild(h('div', { class: 'msg warn', text: 'This table has no priced 600-699 band to start from, so it starts at ' + refLabel + '.' }));
-      box.appendChild(h('h3', { text: 'List price for quality ' + refLabel }));
-      // Rounding of every computed band price (l.priceStep, as in the listing editor). The market options are rounded
-      // with it too, so a change recomputes them (lookups are cached in w.mc).
-      const stepSel = h('select', {}, tables.STEPS.map(function (o) { return h('option', { value: o.value, text: o.label, selected: o.value === (l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep) }); }));
-      stepSel.addEventListener('change', function () { l.priceStep = Number(stepSel.value); w.options = null; w.dirty = true; go(2); });
-      box.appendChild(h('div', { class: 'grid' }, ui.field('Round band prices to (UEC)', stepSel)));
-      // Nothing to base the x1 price on (no data, or every option is below the 500-599 floor): ask for the number up
-      // front instead of leaving the table at 0. The prompt replaces the "Custom price" option.
-      const needPrice = !w.carried && !w.options.some(function (o) { return !o.belowFloor; });
-      // default: the carried-over price, else the first option above the 500-599 floor, else the prompt
-      if (!w.priceKey) w.priceKey = w.carried ? 'carried' : (w.options.find(function (o) { return !o.belowFloor; }) || {}).key || (needPrice ? 'custom' : '');
-      const prices = h('div');
-      if (needPrice) {
-        const ask = h('input', { type: 'number', min: 0, value: w.customPrice, placeholder: 'UEC', oninput: function (e) {
-          w.customPrice = Number(e.target.value) || null; w.priceKey = 'custom'; w.dirty = true;
-          prices.querySelectorAll('input[name=wprice]').forEach(function (r) { r.checked = false; });
-          drawPreview();
-        } });
-        box.appendChild(h('div', { class: 'msg warn' },
-          h('div', { text: (w.options.length ? 'Every UEX price for ' + refLabel + ' is not above the 500-599 price, so none is picked for you.'
-            : 'UEX has no ' + refLabel + ' prices for this item.') + ' Enter the list price for ' + refLabel + ' (x1); the table below prices every other band from it.' }),
-          ui.field('List price for ' + refLabel + ' (UEC)', ask)));
-        setTimeout(function () { ask.focus(); }, 0);
+      if (!(Number(l.price) > 0)) {
+        box.appendChild(h('div', { class: 'msg warn', text: 'UEX has no ' + refLabel + ' price above the 500-599 floor to start from. Type the list price below, or use Suggest from UEX… to pick one.' }));
       }
-      function priceNow() { return chosenPrice(w); }
-      // The full table editor (same as in Listings). Moving the listed band, or removing it, keeps every band's price:
-      // the converted list price becomes the carried-over option and the step is redrawn for the new band.
-      const editor = tables.tableEditor({
-        table: table, getBase: priceNow, getStep: function () { return l.priceStep == null ? UEX.listing.DEFAULT_PRICE_STEP : l.priceStep; },
-        setBase: function (v) { w.carried = { price: v, from: refLabel }; w.priceKey = 'carried'; },
-        getItemId: function () { return l.id_item; },
-        onChange: function () {
-          w.dirty = true;
-          if (l.craft) w.manualTable = true; else w.baseTable = tables.clone(table); // plain tables: edits are the new base
-          if (P.bandLabel(table.bands[table.refBand]) !== refLabel) { w.options = null; go(2); } else drawPreview();
-        },
-      });
-      function drawPreview() { editor.refresh(); nextBtn.disabled = !(Number(priceNow()) > 0); }
-      const carried = w.carried ? [{ key: 'carried', label: 'Same band prices as listed from ' + w.carried.from, price: w.carried.price,
-        note: 'Every band keeps the price it had. The options below are researched for ' + refLabel + ' on its own, so they can differ.' }] : [];
-      const offered = w.options.filter(function (o) { return !(w.carried && o.key === 'fromLower' && o.price === w.carried.price); }); // same number twice
-      carried.concat(offered, needPrice ? [] : [{ key: 'custom', label: 'Custom price', price: null, note: '' }]).forEach(function (o) {
-        const r = h('input', { type: 'radio', name: 'wprice', checked: w.priceKey === o.key });
-        r.addEventListener('change', function () { w.priceKey = o.key; w.dirty = true; drawPreview(); });
-        const custom = o.key === 'custom' ? h('input', { type: 'number', min: 0, value: w.customPrice, placeholder: 'UEC', oninput: function (e) { w.customPrice = Number(e.target.value) || null; w.priceKey = 'custom'; r.checked = true; w.dirty = true; drawPreview(); } }) : null;
-        prices.appendChild(h('label', { class: 'wopt' }, r, h('div', { class: 'grow' }, h('b', { text: (o.belowFloor ? '⚠ ' : '') + o.label + (o.price ? ': ' + fmt(o.price) : '') }), o.note ? h('div', { class: 'small muted', text: o.note }) : null, custom)));
-      });
-      box.appendChild(prices);
+      // the card can report a change while it is being drawn (weighted pricing starting up), so the button comes first
+      const nextBtn = h('button', { class: 'b primary', text: 'Next →', onclick: function () { go(3); } });
+      const canGo = function () { nextBtn.disabled = !(Number(l.price) > 0); };
+      // The Pricing card, exactly as in the listing editor (Amr 2026-12-10), on the draft listing itself
+      box.appendChild(views.pricingSection(l, { changed: function () { w.dirty = true; autosave(); canGo(); }, redraw: function () { go(2); }, draft: true }));
       box.appendChild(ui.check(w, 'pricingImage', 'Create the pricing-table image (second in the gallery)', function () { w.dirty = true; }));
-      box.appendChild(h('h3', { text: 'Multiplier table' }));
-      box.appendChild(h('div', { class: 'small muted', text: 'Edit bands and multipliers here. Removing the listed band, or moving the Listed radio, keeps the price of every band: the list price moves to the new band.' }));
-      box.appendChild(editor);
-      const nextBtn = h('button', { class: 'b primary', text: 'Next →', onclick: function () { l.price = Number(priceNow()); go(3); } });
+      canGo();
       next.appendChild(h('div', { class: 'row wnav' }, h('button', { class: 'b', text: '← Back', onclick: function () { go(1); } }), h('div', { class: 'spacer' }), nextBtn));
-      drawPreview();
     })().catch(function (e) { status.textContent = 'Could not look up prices: ' + e.message; ui.logError('wizard:pricing', e); });
   }
 
@@ -434,7 +366,12 @@
     body.appendChild(h('div', { class: 'grid' },
       ui.field('Source', B('source', { options: PR.enums.source })),
       ui.field('Availability', B('availability', { options: PR.enums.availability })),
-      ui.field('In stock', B('in_stock', { type: 'number', min: 0 })),
+      (function () {
+        // Stock (Amr 2026-12-10): any whole number, with 1 and 99 one click away; 0 = out of stock.
+        const inp = B('in_stock', { type: 'number', min: 0, step: 1 });
+        const quick = function (n) { return h('button', { class: 'b sm', text: String(n), onclick: function (e) { e.preventDefault(); l.in_stock = n; inp.value = n; dirty(); } }); };
+        return ui.field('In stock', h('div', { class: 'stockquick' }, inp, quick(1), quick(99)), '', 'Whole number. 0 = out of stock (shows as sold out). Crafted items start at 99.');
+      })(),
       ui.field('Expires after (hours)', B('hours_expiration', { options: PR.enums.hours_expiration })),
       ui.field('Location (optional)', B('location')),
       ui.field('Durability % (optional)', B('durability', { type: 'number', min: 0, max: 100 }))));
@@ -446,22 +383,26 @@
   }
 
   // ---------------------------------------------------------------- 5. review
+  /** Writes the Quality & price step's choices (table, weighted pricing, list price) into the draft listing. */
+  function applyPricing(w) {
+    const l = w.l;
+    if (w.quality && !l.table && w.table) seed(w); // a draft from before v1.9.34
+    if (w.quality && l.table) {
+      // weighted pricing follows the blueprint: one attached in Options starts it, one removed there ends it
+      const V = UEX.valuation;
+      if (!V.isCrafted(l)) l.valuation = null;
+      else if (V.setup(l)) { pricecard.keepChosen(l); V.apply(l, S.settings.statWeights); }
+      l.titleQuality = true; l.autoDescription = true;
+    } else if (!w.quality) {
+      l.table = null; l.tableKey = ''; l.titleQuality = false; l.autoDescription = false;
+    }
+  }
   /** Applies the wizard's choices to the draft and produces its images. */
   async function build(report) {
     const w = W(), l = w.l, o = galleryOps(), folder = ensureFolder();
     const comp = composer.ensureComposition(l);
-    // pricing setup
-    if (w.quality && w.info) {
-      l.table = tables.clone(wTable(w)); l.tableKey = w.info.tableKey; if (w.info.presetKey) l.presetKey = w.info.presetKey;
-      // crafted: weighted pricing state, fitted to the step's market table; list price = the chosen price x 1
-      if (UEX.valuation.isCrafted(l) && w.baseTable) {
-        l.valuation = { baseTable: tables.clone(w.baseTable), weights: {}, materials: {}, multiplier: 1, uexPrice: Number(l.price) || null, manual: !!w.manualTable, rule: '' };
-        UEX.valuation.apply(l, S.settings.statWeights);
-      } else l.valuation = null;
-      l.titleQuality = true; l.autoDescription = true; comp.pricing.enabled = !!w.pricingImage;
-    } else {
-      l.table = null; l.tableKey = ''; l.titleQuality = false; l.autoDescription = false; comp.pricing.enabled = false;
-    }
+    applyPricing(w);
+    comp.pricing.enabled = !!(w.quality && l.table && w.pricingImage);
     l.images = [];
     if (w.mode === 'compose') {
       comp.layout = w.layout === 'auto' ? (w.sources.length > 1 ? 'grid' : 'single') : w.layout;
@@ -547,12 +488,12 @@
     const out = h('div');
     body.appendChild(out);
     const live = !!S.settings.production;
-    function keep() { if (S.listings.indexOf(l) < 0) S.listings.unshift(l); S.selectedId = l.id; S.save(); }
+    function keep() { putListing(l); S.save(); }
     body.appendChild(h('div', { class: 'row wnav' },
       h('button', { class: 'b', text: '← Back', onclick: function () { go(3); } }),
       h('div', { class: 'spacer' }),
       h('button', { class: 'b', text: 'Save as draft', title: 'Adds it to Listings without posting.', onclick: function () {
-        keep(); dropDraft(w.id); S.wizard = null; ui.toast('Saved to Listings', 'ok'); S.nav('listings');
+        keep(); dropDraft(w.id); S.wizard = null; ui.toast('Saved to Listings', 'ok'); S.nav('manual');
       } }),
       h('button', { class: 'b ' + (live ? 'live' : 'primary'), text: 'Approve & post (' + (live ? 'LIVE' : 'sandbox') + (l.is_hidden ? ', hidden' : '') + ')', disabled: v.errors.length > 0, onclick: async function (e) {
         const b = e.currentTarget; // read before any await: the browser clears currentTarget once the click has been dispatched
@@ -564,11 +505,76 @@
         l.posted.unshift(L.postEntry(l, r.data, { production: live, storeFooter: S.settings.storeFooter }));
         keep(); dropDraft(w.id); S.wizard = null;
         ui.toast('Posted #' + r.data.id_listing + (live ? ' (LIVE' + (l.is_hidden ? ', hidden' : '') + ')' : ' (sandbox)'), 'ok');
-        S.nav(L.isLive(l) ? 'live' : 'listings');
+        S.nav(L.isLive(l) ? 'live' : 'manual');
       } })));
   }
 
-  window.views.wizard = view;
+  /** Puts a wizard listing into Listings: replaces the one with its id (a session carried over from Manual, or a
+   *  resumed draft's copy of it), else adds it at the top; and selects it. */
+  function putListing(l) {
+    const i = S.listings.findIndex(function (x) { return x.id === l.id; });
+    if (i >= 0) S.listings[i] = l; else S.listings.unshift(l);
+    S.selectedId = l.id;
+  }
+
+  // =============================================================== LISTINGS TAB: WIZARD / MANUAL
+  // Amr 2026-12-04: the Listing wizard and Listings tabs are one tab with a Wizard / Manual toggle. The choice is
+  // remembered (settings.listingMode); switching carries what is filled in across: Wizard -> Manual turns the session
+  // into a listing in the list (its draft is dropped), Manual -> Wizard opens the listing you were editing (unposted)
+  // in the wizard. S.nav('wizard') / S.nav('manual') open the tab in that mode (app.js).
+  const manualView = window.views.listings;
+  const WS = ['sources', 'mode', 'layout', 'quality', 'startQ', 'pricingImage', 'includeOriginals'];
+  function listingMode() { return S.settings.listingMode === 'wizard' ? 'wizard' : 'manual'; }
+  /** Wizard -> Manual: the session's fields go into its listing. */
+  function toManual() {
+    const w = S.wizard;
+    if (!w || !worthSaving(w)) return null;
+    const l = w.l;
+    applyPricing(w);
+    if (!w.built && !(l.images || []).length) l.images = w.sources.map(function (x) { return x.path; });
+    l.wizard = {}; WS.forEach(function (k) { l.wizard[k] = w[k]; }); // so switching back restores the wizard's choices
+    putListing(l); S.save();
+    dropDraft(w.id); S.wizard = null;
+    return l;
+  }
+  /** Manual -> Wizard: the unposted listing being edited becomes the wizard session. */
+  function toWizard() {
+    if (S.wizard) return null;
+    const l = S.listings.find(function (x) { return x.id === S.selectedId; });
+    if (!l || S.touchedId !== l.id || (l.posted || []).length || L.isLive(l)) return null;
+    if (!(l.id_item || l.title || (l.images || []).length)) return null;
+    const w = S.wizard = fresh(), ws = l.wizard || {};
+    w.l = l; w.fromManual = true; w.q = l.title || '';
+    WS.forEach(function (k) { if (ws[k] != null) w[k] = JSON.parse(JSON.stringify(ws[k])); });
+    if (!ws.sources) { w.sources = (l.images || []).map(function (x) { return { path: x, caption: '', credit: '' }; }); if (w.sources.length) w.mode = 'asis'; }
+    // a listing that never went through the wizard keeps its own pricing-image setting
+    if (ws.pricingImage == null && l.composer && l.composer.pricing) w.pricingImage = !!l.composer.pricing.enabled;
+    if (ws.quality == null) w.quality = !!l.table || !(l.price > 0);
+    if (l.craft) w.craftTried = true;
+    w.step = !(l.id_item && l.id_category && l.title) ? 0 : !w.sources.length ? 1 : 2;
+    return w;
+  }
+  function switchMode(m) {
+    if (m === listingMode()) return;
+    if (m === 'manual') { const l = toManual(); if (l) ui.toast('Carried into Manual: ' + (l.label || l.title || 'Untitled listing'), 'ok'); }
+    else toWizard();
+    S.nav(m);
+  }
+  function listingsTab(main) {
+    const m = listingMode();
+    const body = h('div', { class: 'modebody' });
+    const seg = h('div', { class: 'seg' }, [['wizard', 'Wizard'], ['manual', 'Manual']].map(function (x) {
+      return h('button', { class: 'b sm' + (x[0] === m ? ' on' : ''), text: x[1], onclick: function () { switchMode(x[0]); } });
+    }));
+    main.appendChild(h('div', { class: 'livewrap' }, h('div', { class: 'modebar' }, seg,
+      h('span', { class: 'small muted', text: m === 'wizard' ? 'Step by step: item, images, UEX-researched price, options, then a mockup to approve.' : 'Every field in one editor, and the list of your unposted listings.' })), body));
+    if (m === 'wizard') return view(body);
+    // remember which listing you were filling in, so switching to Wizard carries it over
+    const touch = function (e) { if (e.target.closest('.editor')) S.touchedId = S.selectedId; };
+    body.addEventListener('input', touch); body.addEventListener('change', touch);
+    manualView(body);
+  }
+  window.views.listings = listingsTab;
   // Start a session on a UEX catalog item (Blueprints view), or with the item search pre-filled when there is none.
   function start(item, name) {
     const w = S.wizard = fresh(), l = w.l;

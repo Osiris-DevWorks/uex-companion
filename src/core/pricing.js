@@ -42,6 +42,37 @@
     return n ? n + ' (' + bandRange(b) + ')' : bandRange(b);
   }
 
+  /** A band's quality range as buyers see it (Amr, 2026-12-19): crafting gives a tier, not an exact number, so
+   *  listings say "5xx" instead of "500-599". 500-599 -> "5xx", 500-699 -> "5xx-6xx", 900-949 -> "90x-94x",
+   *  950-1000 -> "95x+", 0-499 -> "Below 5xx"; ranges that do not fall on tens keep their numbers. */
+  function tierRange(b) {
+    const lo = Number(b.min), top = Number(b.max) >= 999, hi = top ? 999 : Number(b.max);
+    if (!isFinite(lo) || !isFinite(hi) || hi < lo) return bandRange(b);
+    if (lo === 0 && (hi + 1) % 100 === 0) return 'Below ' + (hi + 1) / 100 + 'xx';
+    if (lo % 100 === 0 && (hi + 1) % 100 === 0) {
+      const a = lo / 100, z = (hi + 1) / 100 - 1;
+      return a === z ? a + 'xx' : a + 'xx-' + z + 'xx';
+    }
+    if (lo % 10 === 0 && (hi + 1) % 10 === 0) {
+      if (top) return lo / 10 + 'x+';
+      const a = lo / 10, z = (hi + 1) / 10 - 1;
+      return a === z ? a + 'x' : a + 'x-' + z + 'x';
+    }
+    return bandRange(b);
+  }
+  /** bandLabel for buyers: "Rare (7xx)", the tier range alone without a name, or the band's own custom label. */
+  function tierLabel(b, scheme) {
+    if (b.label) return b.label;
+    const n = bandName(b, scheme);
+    return n ? n + ' (' + tierRange(b) + ')' : tierRange(b);
+  }
+  /** Rewrites exact ranges in a label made by bandLabel ("Rare (700-799)") as tiers ("Rare (7xx)"), for text that
+   *  stored the label, e.g. order lines in an invoice. */
+  function tierText(label) {
+    return String(label || '').replace(/\b(\d{1,4})-(\d{1,4})\b/g, function (m, a, z) { return tierRange({ min: Number(a), max: Number(z) }); });
+  }
+  const TIER_NOTE = 'Every item in a tier is the same price.';
+
   // Excel-style half-up rounding to a step (step 0/1 = nearest UEC)
   function roundTo(value, step) {
     const s = step > 0 ? step : 1;
@@ -91,22 +122,25 @@
     // With opts.price (the list price) each line shows the band's price instead of its multiplier (Amr, 2026-11-30:
     // buyers should not have to calculate); bandPrices gives the same numbers the app and the pricing image show.
     const prices = opts.price > 0 ? bandPrices(table, opts.price, opts.step) : null;
+    // opts.tiers: quality as tiers ("Rare (7xx)") instead of exact ranges, for listing text buyers read
+    const lab = opts.tiers ? tierLabel : bandLabel, rng = opts.tiers ? tierRange : bandRange, word = opts.tiers ? 'tier' : 'band';
     // opts.bandStats(band) returns one line per changed stat; each band then gets its own block (price line, "- stat"
     // lines, blank line) so long crafted descriptions stay readable (Amr, 2026-11-30: "good spacing for readability").
     const blocks = table.bands.map(function (b, i) {
       const v = b.negotiable ? 'negotiable' : prices ? fmtPrice(prices[i]) + ' ' + (opts.currency || 'aUEC') : 'x' + fmtMult(b.mult);
       if (opts.bandStats) {
         const st = opts.bandStats(b) || [];
-        return [bandLabel(b) + ': ' + v].concat(st.map(function (t) { return '- ' + t; })).join('\n');
+        return [lab(b) + ': ' + v].concat(st.map(function (t) { return '- ' + t; })).join('\n');
       }
       const extra = opts.bandExtra ? opts.bandExtra(b) : '';
-      return bandLabel(b) + ': ' + v + (extra ? ' (' + extra + ')' : '');
+      return lab(b) + ': ' + v + (extra ? ' (' + extra + ')' : '');
     });
     const refName = ref.label ? '' : bandName(ref);
-    const refText = refName ? refName + ', ' + bandRange(ref) : 'quality ' + bandLabel(ref);
-    const head = prices ? 'Price by quality band (listed price is for ' + refText + '):'
-      : 'Listed price is for ' + refText + '. Multiply it by your ' + noun + "'s quality band:";
+    const refText = refName ? refName + ', ' + rng(ref) : 'quality ' + lab(ref);
+    const head = prices ? 'Price by quality ' + word + ' (listed price is for ' + refText + '):'
+      : 'Listed price is for ' + refText + '. Multiply it by your ' + noun + "'s quality " + word + ':';
     let text = head + '\n\n' + blocks.join(opts.bandStats ? '\n\n' : '\n');
+    if (opts.tiers) text += '\n\n' + TIER_NOTE;
     const note = (opts.bandStats || opts.bandExtra) && opts.bandNote ? opts.bandNote : '';
     const tail = [note, opts.rule].filter(Boolean).join('\n');
     if (tail) text += '\n\n' + tail;
@@ -122,7 +156,8 @@
     const refIdx = table.refBand != null ? table.refBand : 0;
     return table.bands.map(function (b, i) {
       if (b.negotiable) return null;
-      return i === refIdx ? Number(price) : roundTo(Number(price) * b.mult, step == null ? 0 : step);
+      // a price typed into the band (b.exact, table editor) is kept to the unit instead of rounded to the step
+      return i === refIdx ? Number(price) : roundTo(Number(price) * b.mult, b.exact || step == null ? 0 : step);
     });
   }
   function fmtPrice(v) { return Math.round(Number(v)).toLocaleString('en-US'); }
@@ -153,6 +188,19 @@
     const m = Math.floor(s.length / 2);
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   }
+  function mean(a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; }
+
+  // "Fit curve to:" (Amr 2026-12-09): which centre of the market prices a band's multiplier follows. 'median' (the
+  // default, and what every fit used before), 'mean' (the average) or 'mid' (halfway between the two).
+  const FIT_STATS = [{ value: 'median', label: 'Market median' }, { value: 'mean', label: 'Market average' },
+    { value: 'mid', label: 'Midpoint of median and average' }];
+  /** Centre of positive numbers `a` by `stat` (see FIT_STATS); null for an empty list. */
+  function center(a, stat) {
+    if (!a.length) return null;
+    if (stat === 'mean') return mean(a);
+    if (stat === 'mid') return (median(a) + mean(a)) / 2;
+    return median(a);
+  }
 
   /**
    * Fits multipliers from marketplace observations.
@@ -164,9 +212,11 @@
    * reference is placed where the prior puts it (median of price / prior over its observations), so its bands add
    * their shape relative to each other. Crafted parts rarely list below 800 (V801-11: 15 listings, all 788+, and
    * no 500-599 anywhere in its category), and without this every one of them was dropped (Amr, 2026-11-30).
+   * `stat` (FIT_STATS: 'median' default, 'mean', 'mid') picks the centre used for each item's reference price and for
+   * each band's multiplier (the median of the log-ratios is the median ratio; the average is of the ratios themselves).
    * Returns [{ mult, n, items, thin }]  (mult null if no data)
    */
-  function fitMultipliers(obs, bands, refIndex, prior) {
+  function fitMultipliers(obs, bands, refIndex, prior, stat) {
     const byItem = {};
     obs.forEach(function (o) {
       if (!(o.quality > 0) || !(o.price > 0)) return;
@@ -179,7 +229,7 @@
       const list = byItem[k];
       const refPrices = list.filter(function (o) { return o.quality >= ref.min && o.quality <= ref.max; }).map(function (o) { return o.price; });
       let r;
-      if (refPrices.length) r = median(refPrices);
+      if (refPrices.length) r = center(refPrices, stat);
       else {
         if (!prior) return;
         const anchors = [];
@@ -204,7 +254,8 @@
     });
     const res = bands.map(function (b, i) {
       const L = logsByBand[i];
-      return { mult: L.length ? Math.exp(median(L)) : null, n: L.length, items: Object.keys(itemsByBand[i]).length, thin: L.length < 5 };
+      const m = !L.length ? null : stat === 'mean' || stat === 'mid' ? center(L.map(Math.exp), stat) : Math.exp(median(L));
+      return { mult: m, n: L.length, items: Object.keys(itemsByBand[i]).length, thin: L.length < 5 };
     });
     res[refIndex].mult = 1;
     // enforce monotone non-decreasing above the reference band
@@ -215,6 +266,53 @@
       prev = res[i].mult;
     }
     return res;
+  }
+
+  // ---------------------------------------------------------------- pricing methods (Amr 2026-12-10)
+  const FIB = [1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987];
+  const FIB_STARTS = [1, 2, 3, 5, 8];
+  /**
+   * Fibonacci scaling: the listed band is Fibonacci number `start` (1, 2, 3, 5 or 8) and each priced band above it
+   * takes the next number, so its multiplier is F(next) / start: start 2 gives x1.5, x2.5, x4, x6.5 ...; start 1 gives
+   * x2, x3, x5, x8. Bands at or below the listed one and negotiable ones keep their multipliers. Returns the
+   * multipliers (one per band).
+   */
+  function fibonacciMultipliers(table, start) {
+    let i = FIB.indexOf(Number(start)); if (i < 0) i = 1;
+    const s = FIB[i];
+    let k = 0;
+    return table.bands.map(function (b, j) {
+      if (j <= table.refBand || b.negotiable) return b.mult;
+      k++;
+      return FIB[Math.min(i + k, FIB.length - 1)] / s;
+    });
+  }
+  /** Fixed markup over production cost: each band's price = markup x its cost (costs[i], at the band's lowest
+   *  quality), rounded to `step`; null where there is no cost or the band is negotiable. */
+  function markupPrices(table, costs, markup, step) {
+    return table.bands.map(function (b, i) {
+      const c = Number(costs[i]);
+      return b.negotiable || !(c > 0) || !(markup > 0) ? null : Math.max(roundTo(c * markup, step), step > 0 ? step : 1);
+    });
+  }
+  /**
+   * Sets every band from UEC prices, in place: the listed band's price becomes the list price (returned; the current
+   * `base` when prices has none for it), every other band with a price gets multiplier price / list price. A price
+   * that is not a multiple of `step` is kept to the unit (b.exact). Bands without a price keep their multiplier.
+   */
+  function setBandPrices(table, prices, base, step) {
+    const nb = prices[table.refBand] > 0 ? Number(prices[table.refBand]) : Number(base);
+    if (!(nb > 0)) return 0;
+    table.bands.forEach(function (b, j) {
+      const p = Number(prices[j]);
+      if (j === table.refBand) { b.mult = 1; delete b.exact; return; }
+      if (b.negotiable || !(p > 0)) return;
+      const onStep = step > 0 && roundTo(p, step) === p;
+      b.mult = onStep ? Math.round(p / nb * 10000) / 10000 : p / nb;
+      if (onStep && roundTo(nb * b.mult, step) !== p) b.mult = p / nb; // 4 decimals not enough at this size
+      if (onStep) delete b.exact; else b.exact = true;
+    });
+    return nb;
   }
 
   /** Round multipliers to something readable (2 sig figs-ish). */
@@ -230,6 +328,18 @@
    * stores (e.g. q = 600 when 500-599 is shop stock): lower bands are dropped and that band becomes the listed one at
    * x1, the rest rebased to it. null when q falls in no band, or in a negotiable or unpriced one.
    */
+  /** New tables start at 500-599 (Amr 2026-12-10: "the 0-499 band should be off by default"): a copy without the
+   *  bands that end below 500, unless one of them is the listed band or nothing would be left. */
+  const LOW_OFF_BELOW = 500;
+  function dropLow(table) {
+    if (!table || !Array.isArray(table.bands)) return table;
+    const t = JSON.parse(JSON.stringify(table)), ref = t.bands[t.refBand];
+    if (ref && ref.max < LOW_OFF_BELOW) return t;
+    const keep = t.bands.filter(function (b) { return !(b.max < LOW_OFF_BELOW); });
+    if (!keep.length || keep.length === t.bands.length) return t;
+    t.bands = keep; t.refBand = Math.max(0, keep.indexOf(ref));
+    return t;
+  }
   function startAt(table, q) {
     const i = bandForQuality(table, q);
     if (i < 0 || table.bands[i].negotiable || !(table.bands[i].mult > 0)) return null;
@@ -255,7 +365,8 @@
     const nb = shown ? roundTo(base * f, step) : 0;
     table.bands.forEach(function (x, j) {
       const keep = nb > 0 && shown[j].price > 0;
-      x.mult = Math.round((keep ? shown[j].price / nb : x.mult / f) * 10000) / 10000;
+      const m = keep ? shown[j].price / nb : x.mult / f;
+      x.mult = x.exact && keep ? m : Math.round(m * 10000) / 10000; // a typed price stays to the unit
     });
     table.refBand = i; b.mult = 1; delete b.negotiable;
     return nb;
@@ -284,6 +395,13 @@
   /** Quality written in listing text: "Q860", "860Q", "760quality", "Q 963"; a range like "Q500-599" gives its midpoint. */
   function parseQuality(text) {
     const s = String(text || '');
+    // tiers as this app writes them since v1.9.43: "Q5xx" -> 550, "Q90x-94x" -> 925, "Q95x+" -> 975
+    let t = /\bq\s?(\d)(\d)?x(x)?(?:-(\d)(\d)?x(x)?|(\+))?/i.exec(s);
+    if (t) {
+      const lo = t[3] || !t[2] ? Number(t[1]) * 100 : Number(t[1] + t[2]) * 10;
+      const hi = t[7] ? 1000 : t[4] ? (t[6] || !t[5] ? Number(t[4]) * 100 + 99 : Number(t[4] + t[5]) * 10 + 9) : t[3] || !t[2] ? lo + 99 : lo + 9;
+      if (hi >= lo && hi <= 1000) return Math.round((lo + hi) / 2);
+    }
     let m = /\bq\s?(\d{3,4})\s?-\s?(\d{3,4})\b/i.exec(s);
     if (m) { const a = Number(m[1]), b = Number(m[2]); return b >= a && b <= 1000 ? Math.round((a + b) / 2) : null; }
     m = /\bq\s?(\d{3,4})\b/i.exec(s) || /\b(\d{3,4})\s?(?:q|qual|quality)\b/i.exec(s);
@@ -343,8 +461,8 @@
   function marketTable(target, peers, opts) {
     opts = opts || {};
     const bands = STD_BANDS, ref = STD_REF, prior = opts.prior || bands.map(function (b, i) { return Math.pow(1.5, i - ref); });
-    const own = fitMultipliers(target, bands, ref, prior);
-    const pooled = fitMultipliers(target.concat(peers || []), bands, ref, prior);
+    const own = fitMultipliers(target, bands, ref, prior, opts.stat);
+    const pooled = fitMultipliers(target.concat(peers || []), bands, ref, prior, opts.stat);
     const logm = [], src = [], n = [];
     bands.forEach(function (b, i) {
       if (i === ref) { logm[i] = 0; src[i] = 'reference'; n[i] = own[i].n || pooled[i].n; return; }
@@ -379,7 +497,7 @@
     };
   }
 
-  return { UEX_TIERS, BAND_TIERS, BAND_NAMES, DEFAULT_BAND_NAMES, setBandNames, getBandNames, bandRange, bandName, bandLabel, roundTo, fmtMult, fmtUEC, computeRows, bandPrices, fmtPrice, bandForQuality, buildDescription,
-    buildPriceListText, linearMultipliers, geometricMultipliers, fitMultipliers, tidyMultiplier, startAt, relist, startAtPrice, median,
+  return { dropLow, LOW_OFF_BELOW, UEX_TIERS, BAND_TIERS, BAND_NAMES, DEFAULT_BAND_NAMES, setBandNames, getBandNames, bandRange, bandName, bandLabel, tierRange, tierLabel, tierText, TIER_NOTE, roundTo, fmtMult, fmtUEC, computeRows, bandPrices, fmtPrice, bandForQuality, buildDescription,
+    buildPriceListText, linearMultipliers, geometricMultipliers, fitMultipliers, tidyMultiplier, startAt, relist, startAtPrice, median, mean, center, FIT_STATS, FIB_STARTS, fibonacciMultipliers, markupPrices, setBandPrices,
     STD_BANDS, STD_REF, parseQuality, averagesToObs, priorCurve, isotonic, marketTable };
 });

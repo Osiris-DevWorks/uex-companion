@@ -8,16 +8,17 @@
 
   // ---- whole-market view of each blueprint (v1.9.14): margin grade from the market price of the tier most listed
   // against the production cost at that tier, and market heat (other sellers' sold-out listings, buy orders, price
-  // trend). Facts come from the caches in market.js, filled by "Check the market".
+  // trend). Facts come from the caches in market.js, filled by "Check the market"; results from an earlier check (or an
+  // earlier app start) show as last known, with their age, until a new check replaces them.
   function mrow(r) {
-    const st = r.item && market.cachedStats(r.item.id), cr = market.cachedCraft(r.name);
+    const st = r.item && market.lastStats(r.item.id), cr = market.lastCraft(r.name);
     const o = { r: r, name: r.name.toLowerCase(), stats: st ? st.data : null, craft: cr && cr.data ? cr.data.craft : null,
-      craftWhy: cr && cr.data ? cr.data.why : '', checked: !!st, grade: 'none', heat: null };
+      craftWhy: cr && cr.data ? cr.data.why : '', checked: !!st, stale: !!(st && st.stale), at: st ? st.at : null, grade: 'none', heat: null };
     if (o.stats) {
       const mh = M.marketHeat(o.stats, S.settings.marketRule);
       o.heat = mh.heat; o.heatReason = mh.reason; o.salesPerWeek = o.stats.sellThrough;
       o.sellers = o.stats.sellers; o.soldOut = o.stats.soldOut; o.buyOrders = o.stats.buyOrders;
-      o.wtb = o.stats.buyers != null ? o.stats.buyers : o.stats.buyOrders;
+      o.wtb = market.wtbFor(o.stats, r.listing && r.listing.price > 0 ? r.listing : null).buyers; // lowballs left out
       o.price = o.stats.busiest ? o.stats.busiest.price : null;
       if (o.craft) {
         const mm = M.marketMargin(o.stats, function (q) { return V.productionCost(o.craft, crafted.prices(), q, {}); });
@@ -32,6 +33,12 @@
   const BP_SORTS = [{ key: 'name', label: 'Name' }, { key: 'rating', label: 'Margin rating' }, { key: 'marginPct', label: 'Margin %' },
     { key: 'profit', label: 'Profit per sale' }, { key: 'price', label: 'Market price' }, { key: 'heat', label: 'Hot to cold' },
     { key: 'soldOut', label: 'Sold out (others)' }, { key: 'wtb', label: 'Demand (WTB)' }, { key: 'sellers', label: 'Other sellers' }];
+
+  /** "35 min ago", "5 h ago", "3 d ago". */
+  function ago(t) {
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago';
+  }
 
   async function scan() {
     const r = await bridge.scanBlueprints();
@@ -62,7 +69,7 @@
       pane.appendChild(h('h1', { text: 'Blueprints' }));
       pane.appendChild(h('div', { class: 'small muted', text: 'Crafting blueprints you own, from Smart Citizen\'s Blueprint Tracker (run "Scan Logs for Owned Blueprints" there to pick up new ones). Pick one without a listing to start the listing wizard on it.' }));
       let checking = false, stop = false;
-      const checkBtn = h('button', { class: 'b sm primary', text: 'Check the market', title: 'Looks up every blueprint shown below on UEX (other sellers, sold-out listings, buy orders, price averages) and its materials on sc-craft.tools, for the market margin and demand. Results are kept for 6 hours (blueprints for 7 days). Read-only: nothing is posted.', onclick: async function () {
+      const checkBtn = h('button', { class: 'b sm primary', text: 'Check the market', title: 'Looks up every blueprint shown below on UEX (other sellers, sold-out listings, buy orders, price averages) and its materials on sc-craft.tools, for the market margin and demand. Results are remembered: until the next check they show as last known, with their age. Read-only: nothing is posted.', onclick: async function () {
         if (checking) { stop = true; return; }
         const todo = rows.filter(shown).filter(function (r) { return r.item; });
         if (!todo.length) return ui.toast('Nothing to check: the rows shown have no UEX catalog item.', 'err');
@@ -148,11 +155,21 @@
         const heat = o.heat === 'hot' || o.heat === 'cold' ? h('span', { class: 'heat', text: ' ' + (o.heat === 'hot' ? '🔥' : '❄'), title: (o.heat === 'hot' ? 'Selling on UEX: ' : 'Not moving on UEX: ') + o.heatReason }) : null;
         return [
           h('td', { title: o.heatReason || '' }, badge, heat, market.globe(o.stats, o.r.name, o.r.listing && crafted.data.deals ? UEX.sales.windowBands(UEX.sales.forListing(o.r.listing, crafted.data.deals), L.effectiveTable(o.r.listing), UEX.pricing.STD_BANDS) : null), o.marginPct != null ? h('span', { class: 'small muted', text: ' ' + Math.round(o.marginPct) + '%' }) : null),
-          h('td', { class: 'num' + (o.wtb ? ' wtb' : ' muted'), text: String(o.wtb || 0), title: (o.wtb || 0) + ' people with a WTB (buy) listing for this item on UEX' }),
+          h('td', { class: 'num' + (o.wtb ? ' wtb link' : ' muted'), text: String(o.wtb || 0), title: (o.wtb || 0) + ' people with a WTB (buy) listing for this item on UEX' + (o.wtb ? '. Click to see them on UEX.' : ''),
+            onclick: o.wtb ? function () { market.wtbDialog({ idItem: o.r.item.id, name: o.r.name, listing: o.r.listing && o.r.listing.price > 0 ? o.r.listing : null }); } : null }),
           h('td', { class: 'num', text: t ? fmt(Math.round(t.price)) + ' @ ' + t.min + '-' + t.max : '' }),
           h('td', { class: 'num', text: o.cost ? fmt(Math.round(o.cost)) : '' }),
-          h('td', { class: 'small', text: o.stats.sellers + ' listed, ' + o.stats.soldOut + ' sold out' }),
+          h('td', { class: 'small' }, o.stats.sellers + ' listed, ' + o.stats.soldOut + ' sold out',
+            h('div', { class: 'small ' + (o.stale ? 'stale' : 'muted'), text: (o.stale ? 'last known, ' : 'checked ') + ago(o.at),
+              title: (o.stale ? 'Last known market facts, checked ' : 'Checked ') + new Date(o.at).toLocaleString() + (o.stale ? '. "Check the market" refreshes them.' : '') })),
         ];
+      }
+      /** " Market: 40 checked this session, 12 last known (oldest 3 d ago)." for the rows shown. */
+      function marketNote(all) {
+        const chk = all.filter(function (o) { return o.checked; }), old = chk.filter(function (o) { return o.stale; });
+        if (!chk.length) return '';
+        const oldest = Math.min.apply(null, old.map(function (o) { return o.at; }));
+        return ' Market: ' + (chk.length - old.length) + ' checked this session' + (old.length ? ', ' + old.length + ' last known (oldest ' + ago(oldest) + ')' : '') + '.';
       }
       function drawTable() {
         body.textContent = '';
@@ -162,6 +179,7 @@
           return (!F.mgrades.length || F.mgrades.indexOf(o.grade) >= 0) && (!F.heat.length || F.heat.indexOf(o.heat) >= 0);
         }), F.sort === 'name' ? 'name' : F.sort, F.dir);
         status.textContent = sc.owned + ' blueprints owned (Smart Citizen, ' + sc.channel + '), ' + unlisted + ' with no listing. Showing ' + list.length + '.' +
+          marketNote(all) +
           (S.catalog.items.length ? '' : ' The UEX catalog is empty: sync it in Settings so the wizard can find the items.');
         list.forEach(function (o) {
           const r = o.r;

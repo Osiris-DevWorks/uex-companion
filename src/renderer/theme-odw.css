@@ -138,3 +138,5 @@ table.t tr.warnrow td { background: rgba(199,122,77,.14); }
 .tourkeys label.f input { width: 100%; }
 .tourstatus:empty { display: none; }
 .tourstatus.ok { color: var(--sage); } .tourstatus.err { color: var(--bad); }
+.modebar .seg .b.on { background: var(--hi); color: var(--bg); border-color: var(--hi); }
+.modebar { margin: 10px 10px 0; }
