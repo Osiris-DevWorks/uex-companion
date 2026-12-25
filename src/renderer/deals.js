@@ -537,6 +537,28 @@
     return ['Invoice'].concat(lines, [''], t.pct ? ['Subtotal: ' + ui.fmt(t.sub) + ' aUEC', 'Discount (' + t.pct + '%): -' + ui.fmt(t.off) + ' aUEC'] : [],
       ['Total: ' + ui.fmt(t.total) + ' aUEC']).join('\n');
   }
+  /** The invoice as sent: with the sale agreement (Amr 2026-12-25) when you are selling and any line is still to be
+   *  crafted. A line without a listing is looked up as a blueprint, owned ones first; if that fails, a toast says so. */
+  async function fullInvoice(d, o) {
+    const text = invoiceText(o);
+    if (d.role !== 'seller') return text;
+    const owned = S.blueprintScan && !S.blueprintScan.error ? S.blueprintScan.rows || [] : [];
+    const unchecked = [];
+    const crafted = await Promise.all(o.lines.map(async function (x) {
+      const l = x.listingId ? S.listings.find(function (y) { return y.id === x.listingId; }) : null;
+      if (l) return D.toBeCrafted(l);
+      const name = String(x.name).toLowerCase();
+      if (owned.some(function (r) { return String(r.name).toLowerCase() === name; })) return D.toBeCrafted(null, true);
+      try {
+        const r = await market.craftByName(x.name);
+        if (!r.craft && /failed/.test(r.why || '')) unchecked.push(x.name);
+        return D.toBeCrafted(null, !!r.craft);
+      } catch (e) { unchecked.push(x.name); return false; }
+    }));
+    const any = crafted.some(Boolean);
+    if (!any && unchecked.length) ui.toast('No sale agreement added: could not check whether ' + unchecked.join(', ') + ' is crafted.', 'err');
+    return D.withAgreement(text, any);
+  }
 
   function orderCard(d, dealListing, ta, sendText) {
     const card = h('div', { class: 'card order' });
@@ -648,15 +670,20 @@
       const disc = h('input', { type: 'number', min: 0, max: 100, step: 1, value: o.discountPct || 0, class: 'qty' });
       disc.addEventListener('input', function () { o.discountPct = Number(disc.value) || 0; save(); sum(); });
       card.appendChild(h('div', { class: 'row' }, h('label', { class: 'chk' }, 'Discount ', disc, ' %'), h('div', { class: 'spacer' }), sumEl));
-      const sendBtn = h('button', { class: 'b sm primary', text: 'Send invoice…', disabled: !o.lines.length, onclick: function () { sendText(invoiceText(o), sendBtn); } });
+      const sendBtn = h('button', { class: 'b sm primary', text: 'Send invoice…', disabled: !o.lines.length, onclick: async function () {
+        sendBtn.disabled = true; // the blueprint check can take a moment; no second click meanwhile
+        let text; try { text = await fullInvoice(d, o); } finally { sendBtn.disabled = false; }
+        sendText(text, sendBtn);
+      } });
       card.appendChild(h('div', { class: 'row' }, h('div', { class: 'spacer' }),
         o.lines.length ? h('button', { class: 'b sm', text: 'Clear order', onclick: async function () {
           if (!(await ui.confirmBox('Clear this order?', 'Removes every line and the discount for this deal.', 'Clear'))) return;
           o.lines = []; o.discountPct = 0; save(); draw();
         } }) : null,
-        h('button', { class: 'b sm', text: 'Copy', disabled: !o.lines.length, onclick: function () { ui.copy(invoiceText(o)); } }),
-        h('button', { class: 'b sm', text: 'Put in reply', disabled: !o.lines.length, title: 'Adds the invoice to the reply box to edit before sending', onclick: function () {
-          ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + invoiceText(o); draft(d.id, ta.value); ta.focus();
+        h('button', { class: 'b sm', text: 'Copy', disabled: !o.lines.length, onclick: async function () { ui.copy(await fullInvoice(d, o)); } }),
+        h('button', { class: 'b sm', text: 'Put in reply', disabled: !o.lines.length, title: 'Adds the invoice to the reply box to edit before sending', onclick: async function () {
+          const text = await fullInvoice(d, o);
+          ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + text; draft(d.id, ta.value); ta.focus();
         } }), sendBtn));
       const matsEl = h('div', { class: 'ordermats' });
       card.appendChild(matsEl);
