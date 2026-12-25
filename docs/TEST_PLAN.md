@@ -39,3 +39,4 @@ Every feature pushed to the release branch adds one section below, titled `#<iss
 - [ ] Open its Pricing card; confirm every tier shows a cost and markup, and tiers priced under cost are flagged.
 - [ ] Under Advanced, Production cost, confirm Hadanite and Dolivine have a "players" badge, and hovering it shows how many listings the price rests on.
 - [ ] In Published listings, confirm no crafted listing shows a margin grade while its cost is incomplete.
+- [ ] Change the list price of a live listing without reposting it, then use Sync from UEX (and restart the app); confirm your new price stays.

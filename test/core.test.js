@@ -1218,3 +1218,12 @@ test('valuation: gems and quality count at player prices; a missing price makes 
   const row = M.row({ price: 7000000 }, { productionCost: gap.total, costComplete: false });
   assert.equal(row.grade, 'none'); assert.equal(row.markup, null); assert.equal(M.text(row), 'cost incomplete');
 });
+
+test('sync keeps a price edited here but not reposted yet', () => {
+  const l = listing.newListing({ title: 'Mirage', price: 650000 });
+  l.posted = [{ id_listing: 5, production: true, price: 250000 }]; l.valuation = { multiplier: 1, uexPrice: 650000 };
+  const same = listing.mergeRemote([l], [{ id: 5, price: 250000, title: 'Mirage', description: 'x' }]);
+  assert.equal(l.price, 650000); assert.equal(l.valuation.uexPrice, 650000); assert.equal(same.repriced.length, 0);
+  const moved = listing.mergeRemote([l], [{ id: 5, price: 300000, title: 'Mirage', description: 'x' }]);
+  assert.equal(l.price, 300000); assert.deepEqual(moved.repriced, [l]);
+});
