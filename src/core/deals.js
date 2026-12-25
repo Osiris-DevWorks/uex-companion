@@ -311,6 +311,21 @@
     return { rows: out, total: tot };
   }
 
+  // ---- Sale agreement on invoices (Amr 2026-12-25, his wording): added under the total when an item is made to order.
+  const SALE_AGREEMENT = [
+    'This will be a crafted item. If you agree to the following terms, reply with "I agree".',
+    '',
+    '* I agree to pick-up this item at the location in which it is crafted and pay the price listed in the above invoice.',
+    '* Failure to pick-up the item after it is crafted will lead to it being sold to someone else, and will result in a 1-star review. To avoid this consequence, maintain communications with the seller or pre-pay for your item before it is crafted.',
+  ].join('\n');
+  /** Is an order line still to be crafted? Its listing decides (crafted, and not immediate / ready for pickup); a
+   *  line without a listing counts when a blueprint makes it. */
+  function toBeCrafted(listing, hasBlueprint) {
+    if (!listing) return !!hasBlueprint;
+    return listing.source === 'crafted' && ['immediate', 'ready_pickup'].indexOf(listing.availability || 'immediate') < 0;
+  }
+  function withAgreement(invoice, crafted) { return crafted ? invoice + '\n\n' + SALE_AGREEMENT : invoice; }
+
   // ---- Requisition list (Amr 2026-12-11): every material needed to craft the orders of all open deals that have one
   // (an order = at least one line in the deal's Order card). Rows come from crafting.orderMaterials; these helpers add
   // the cost estimate and turn the rows into the shown and exported table, limited to the columns the user ticked.
@@ -370,5 +385,5 @@
   /** Tab-separated text of reqExport, for Copy (pastes into a spreadsheet as columns). */
   function reqText(grid) { return grid.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n'); }
 
-  return { matPrice, matCosts, matKey, unitFactor, REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
+  return { SALE_AGREEMENT, toBeCrafted, withAgreement, matPrice, matCosts, matKey, unitFactor, REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
 });

@@ -198,3 +198,15 @@ test('deals: deals on deleted listings are left out, as on UEX', () => {
   assert.deepEqual(D.withoutGone(rows, { 88: true }).map((d) => d.id).sort(), [1, 3]);
   assert.equal(D.withoutGone(rows, null).length, 3);
 });
+
+test('deals: sale agreement goes under the total, only for items still to be crafted', () => {
+  const inv = 'Invoice\n- 1 x NDB-30: 5 each = 5 aUEC\n\nTotal: 5 aUEC';
+  assert.equal(D.withAgreement(inv, false), inv);
+  const t = D.withAgreement(inv, true);
+  assert.ok(t.startsWith(inv + '\n\nThis will be a crafted item.'));
+  assert.ok(t.includes('reply with "I agree"')); assert.ok(t.endsWith('1-star review. To avoid this consequence, maintain communications with the seller or pre-pay for your item before it is crafted.'));
+  assert.equal(D.toBeCrafted({ source: 'crafted', availability: 'on_demand' }), true);
+  assert.equal(D.toBeCrafted({ source: 'crafted', availability: 'immediate' }, true), false);
+  assert.equal(D.toBeCrafted({ source: 'looted', availability: 'on_demand' }, true), false);
+  assert.equal(D.toBeCrafted(null, true), true); assert.equal(D.toBeCrafted(null, false), false);
+});
