@@ -210,6 +210,7 @@ button.b.chip { opacity: .55; padding: 1px 7px; } button.b.chip.on { opacity: 1;
 .pricecard details { margin-top: 12px; } .pricecard summary { cursor: pointer; color: var(--muted, inherit); padding: 6px 0; }
 .pricecard .previewnote { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 8px 0; background: var(--panel2); } .pricecard input.newprice { border-color: var(--accent); font-weight: 600; }
 .pricecard .mkarrows { display: inline-flex; gap: 2px; margin-left: 4px; } .pricecard .mkarrows button { padding: 0 5px; font-size: 10px; line-height: 16px; }
+.pricecard td input.num.pct { width: 5em; min-width: 0; } .pricecard .upcharge { margin-top: 12px; } .pricecard .upcharge select { width: 13em; padding: 4px 6px; } .pricecard .upcharge th.num { text-align: right; } .pricecard .upcharge td input.num.pct { width: 4.2em; } .pricecard .upcharge td, .pricecard .upcharge th { padding-left: 3px; padding-right: 3px; } .ordertbl select { width: auto; padding: 4px 6px; }
 .pricecard input.num.pct { width: 5em; min-width: 0; }
 .pricecard td input.num.mk { width: 5.5em; min-width: 0; padding: 2px 4px; }
 /* Stock quantity (Amr 2026-12-10): row box on Published listings, bulk strip number, live field in the editor */
@@ -233,3 +234,4 @@ input.stocknum { width: 72px; }
 label.chk.reqdeal { align-items: flex-start; padding: 3px 0; }
 .bad-text { color: var(--bad); }
 .ordermats .ordertbl td.num, .ordermats .ordertbl th.num { white-space: nowrap; padding-right: 12px; }
+.order .small.ok { color: var(--ok); } .order .small.warn { color: var(--warn); }

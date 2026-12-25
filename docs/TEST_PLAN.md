@@ -16,3 +16,13 @@ Every feature pushed to the release branch adds one section below, titled `#<iss
 - [ ] Open a crafted ship gun or mining laser listing; confirm each tier in the description lists Impact Force but not Integrity, and one line says secondary bonuses (Integrity) are 500+ free of charge.
 - [ ] In a deal you are selling, add that item to the order at 7xx and press Copy; confirm the invoice has a Bonuses line for 7xx, the secondary note under the total, then the sale agreement.
 - [ ] Add an item whose listing is set to immediate to an empty order and press Copy; confirm none of the three appear.
+
+## Secondary upcharge
+
+- [ ] Open a crafted listing with secondary bonuses; confirm the Pricing card shows Upcharge % (free, 5, 10, 20, 50, 100) and an Upcharge price row that follows the "item at" tier you pick.
+- [ ] Change 8xx to 25; confirm the description says 8xx +25%, then press Use my defaults and confirm it says +20%.
+- [ ] In Settings, change the 6xx default; confirm a listing without its own percentages uses it, then press Use defaults.
+- [ ] Open a deal you are selling on a crafted listing; confirm its price table shows the primary bonus, secondary bonus and upcharge for each tier.
+- [ ] Add that item to the order and set Secondary to 8xx; confirm Price each rises by 20%, and choosing 5xx puts the first price back.
+- [ ] With Secondary at 8xx, confirm the line under the order compares the upcharge with the extra material cost, and that Copy includes a "Secondary bonuses at 8xx: +20%" line.
+- [ ] Confirm Materials needed lists the secondary material at Q500+ when Secondary is 5xx and at Q800+ when it is 8xx.

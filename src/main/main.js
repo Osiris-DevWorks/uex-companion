@@ -473,6 +473,7 @@ function register() {
     if (cover) img = readForUpload(cover);
     const footer = store.data.settings.storeFooter;
     pricingLib.setBandNames(store.data.settings.bandNames);
+    require('../core/crafting').setUpcharges(store.data.settings.upcharge);
     const v = listingLib.validate(l, { imageBytes: img ? img.bytes : null, storeFooter: footer });
     const payload = listingLib.buildPayload(l, { production: !!a.production, imageBase64: img && img.base64, storeFooter: footer });
     return { v, payload };

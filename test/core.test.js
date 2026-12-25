@@ -593,7 +593,7 @@ test('crafting: listing description puts the bonuses on each band line', () => {
   // each band is its own block: price line, one "- stat" line per stat, blank line (Amr, 2026-11-30: readability)
   assert.match(d, /\n\n5xx: x1\n- Impact Force: 0 to \+2% \(Electronics 0 to \+1%, Radiator 0 to \+1%\)\n\n6xx: /);
   assert.match(d, /\n\nStats: change from base across the band/);
-  assert.match(d, /\nSecondary bonuses \(Integrity\) are guaranteed to be 500\+ quality, free of charge\. Higher secondary tiers cost extra\./);
+  assert.match(d, /\nSecondary bonuses \(Integrity\) are guaranteed to be 500\+ quality, free of charge\. Upgrades, as % of the item price: 6xx \+5%, 7xx \+10%, 8xx \+20%, 90x-94x \+50%, 95x\+ \+100%\./);
   assert.equal(d.split('\n').filter((x) => /^(\d|Below)/.test(x)).length, plain.split('\n').filter((x) => /^(\d|Below)/.test(x)).length, 'same band lines');
   l.craft = { id: 1, name: 'x', effects: [] };
   assert.equal(listing.buildDescription(l, { storeFooter: '' }), plain, 'a blueprint without effects adds nothing');
@@ -1159,4 +1159,32 @@ test('crafting: Recoil Smoothness and Handling are shown as gains, Kick as a dro
     ['Recoil Smoothness: +32.3%', 'Recoil Handling: +32.3%', 'Recoil Kick: -32.3%', 'Fire Rate: +9.7%', 'Impact Force: +6.1%']);
   assert.equal((375 * (1 + crafting.bonusAt(c, 'Fire Rate', 917))).toFixed(2), '412.53');
   assert.equal((crafting.bonusAt(c, 'Impact Force', 940) * 100).toFixed(2), '6.60');
+});
+
+test('secondary upcharge: defaults, a listing\'s own, prices, materials and cost', () => {
+  assert.deepEqual(crafting.upcharges(), [0, 5, 10, 20, 50, 100]);
+  crafting.setUpcharges([9, 6, null, -1, '', 80]);
+  assert.deepEqual(crafting.upcharges(), [0, 6, 10, 20, 50, 80], '5xx stays free, bad values fall back');
+  assert.deepEqual(crafting.upcharges([0, 7]), [0, 7, 10, 20, 50, 80], 'a listing\'s own wins');
+  crafting.setUpcharges(null);
+  assert.deepEqual(crafting.splitUpcharge(11100000, 20), { base: 9250000, up: 1850000 });
+  for (const base of [333333, 1, 7000001]) assert.equal(crafting.splitUpcharge(base + Math.round(base * 0.05), 5).base, base);
+  assert.deepEqual([499, 500, 799, 925, 1000].map(crafting.tierOf), [-1, 0, 2, 4, 5]);
+
+  const c = crafting.fromBlueprint(NDB_BP);
+  ['Titanium', 'Beryl', 'Iron'].forEach((m, i) => { Object.assign(c.slots[i], { material: m, quantity: 2 }); Object.assign(c.materials[i], { material: m, quantity: 2 }); });
+  assert.deepEqual(crafting.secondaryStats(c), ['Integrity']);
+  const flags = crafting.secondarySlots(c);
+  assert.deepEqual(flags, [true, false, false]);
+  const mats = crafting.orderMaterials([{ craft: c, qty: 1, q: 700, secQ: 500, name: 'x' }]);
+  c.slots.forEach((s, i) => assert.ok(mats.some((m) => m.material === s.material && m.q === (flags[i] ? 500 : 700)), s.name));
+  assert.ok(crafting.orderMaterials([{ craft: c, qty: 1, q: 700, name: 'x' }]).every((m) => m.q === 700), 'no secQ: as before');
+
+  const uex = {}; c.slots.forEach((s) => { uex[s.material] = 1000; });
+  assert.equal(valuation.secondaryExtraCost(c, { uex }, 500, {}), 0);
+  assert.ok(valuation.secondaryExtraCost(c, { uex }, 900, {}) > valuation.secondaryExtraCost(c, { uex }, 700, {}));
+  assert.equal(valuation.secondaryExtraCost(c, { uex: {} }, 900, {}), null, 'no price known');
+
+  const l = listing.newListing({ table: presets.tables.ndb30, craft: c, upcharge: [0, 5, 10, 25, 50, 100] });
+  assert.match(listing.buildDescription(l, { storeFooter: '' }), /8xx \+25%/);
 });

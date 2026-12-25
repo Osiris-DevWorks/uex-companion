@@ -341,11 +341,11 @@
     // The tier applies to the primary bonuses; secondary ones are 500+ for free (Amr 2026-12-25). The weighted-average
     // rule would promise buyers otherwise, so it only stays when every stat is primary.
     const main = craft ? crafting.primaryStats(craft) : [];
-    const secondary = craft ? crafting.stats(craft).filter(function (s) { return main.indexOf(s) < 0; }) : [];
+    const secondary = craft ? crafting.secondaryStats(craft) : [];
     return pricing.buildDescription(tbl, { tiers: true, itemNoun: tbl.itemNoun, footer: l.descriptionFooter, extra: l.descriptionExtra,
       price: Number(l.price) > 0 ? Number(l.price) : 0, step: l.priceStep == null ? DEFAULT_PRICE_STEP : l.priceStep, currency: 'aUEC',
       bandStats: craft ? function (b) { return crafting.bandLines(craft, b, { list: true, only: main }); } : null, bandNote: CRAFT_NOTE,
-      rule: secondary.length ? crafting.secondaryNote(secondary) : craft && l.valuation && l.valuation.rule ? l.valuation.rule : '',
+      rule: secondary.length ? crafting.secondaryNote(secondary, crafting.upcharges(l.upcharge)) : craft && l.valuation && l.valuation.rule ? l.valuation.rule : '',
       link: link ? COMPARE_TEXT + link : '' });
   }
 
