@@ -192,4 +192,8 @@ test('deals:listingsGone: listings UEX no longer returns are gone; failed checks
   const again = await call('deals:listingsGone', { ids: [1, 2] });
   assert.deepEqual(again.data, { 2: true });
   assert.equal(asked.length, n, 'cached: no new lookups within 30 minutes');
+  const known = await call('deals:listingsGone', { ids: [2, 5], known: true });
+  assert.deepEqual(known.data, { 2: true });
+  assert.equal(asked.length, n, 'known: answers without calling UEX');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(userData, 'data.json'), 'utf8')).goneListings, [2], 'remembered for the next start');
 });

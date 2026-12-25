@@ -108,21 +108,36 @@
     running = (async function () {
       const r = await bridge.negotiations({});
       if (!r.ok) { st.error = r.error; st.at = st.at || Date.now(); done(st); return; }
-      let rows = D.openDeals(r.data);
-      const g = await bridge.dealListingsGone({ ids: rows.map(function (d) { return d.idListing; }) });
-      if (g.ok) rows = D.withoutGone(rows, g.data); // deals on deleted listings, hidden as on UEX
-      st.error = ''; st.rows = rows; st.at = Date.now();
-      const open = {}; st.rows.forEach(function (d) { open[d.id] = true; });
-      Object.keys(st.msgs).forEach(function (k) { if (!open[k]) { delete st.msgs[k]; delete st.seen[k]; } });
+      // Deals on deleted listings are hidden, as on UEX. Asking UEX about every listing takes half a minute, so the list
+      // starts with the deleted ones already known, and the full check runs after the messages (Amr 2026-12-25).
+      const all = D.openDeals(r.data), ids = all.map(function (d) { return d.idListing; });
+      const show = function (g) {
+        st.rows = g.ok ? D.withoutGone(all, g.data) : all;
+        const open = {}; st.rows.forEach(function (d) { open[d.id] = true; });
+        Object.keys(st.msgs).forEach(function (k) { if (!open[k]) { delete st.msgs[k]; delete st.seen[k]; } });
+      };
+      show(await bridge.dealListingsGone({ ids: ids, known: true }));
+      st.error = ''; st.at = Date.now();
       done(st);
-      const todo = st.rows.filter(function (d) { return active(d) && !(st.msgs[d.id] && st.seen[d.id] === d.modified); });
-      st.loading = todo.length;
-      for (let i = 0; i < todo.length; i++) {
-        await loadMessages(todo[i]);
-        st.loading = todo.length - i - 1;
-        if (i % 3 === 2 || !st.loading) { badge(); redraw(); }
+      // Newest activity first: a deal appears once its messages are read.
+      const readNew = async function () {
+        const todo = st.rows.filter(function (d) { return active(d) && !(st.msgs[d.id] && st.seen[d.id] === d.modified); })
+          .sort(function (a, b) { return b.modified - a.modified; });
+        st.loading = todo.length;
+        for (let i = 0; i < todo.length; i++) {
+          await loadMessages(todo[i]);
+          st.loading = todo.length - i - 1;
+          if (i % 3 === 2 || !st.loading) { badge(); redraw(); }
+        }
+        st.loading = 0;
+      };
+      await readNew();
+      const before = st.rows.map(function (d) { return d.id; }).join();
+      const g = await bridge.dealListingsGone({ ids: ids });
+      if (g.ok) {
+        show(g);
+        if (st.rows.map(function (d) { return d.id; }).join() !== before) { badge(); redraw(); await readNew(); } // some left, or one is back
       }
-      st.loading = 0;
       await runAuto();
     })().catch(function (e) { st.error = e && e.message ? e.message : String(e); done(st); })
       .finally(function () { running = null; listing = null; badge(); });

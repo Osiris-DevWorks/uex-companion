@@ -17,6 +17,12 @@ Every feature pushed to the release branch adds one section below, titled `#<iss
 - [ ] In a deal you are selling, add that item to the order at 7xx and press Copy; confirm the invoice has a Bonuses line for 7xx, the secondary note under the total, then the sale agreement.
 - [ ] Add an item whose listing is set to immediate to an empty order and press Copy; confirm none of the three appear.
 
+## Deals list speed
+
+- [ ] Start the app and open Deals; confirm the first deals appear within a few seconds instead of after about half a minute, most recent activity first.
+- [ ] Wait until the messages are read and about 30 seconds more; confirm the list matches the open negotiations on the UEX website (no deals on deleted listings).
+- [ ] Restart the app; confirm no deal on a deleted listing shows, even briefly.
+
 ## Secondary upcharge
 
 - [ ] Open a crafted listing with secondary bonuses; confirm the Pricing card shows Upcharge % (free, 5, 10, 20, 50, 100) and an Upcharge price row that follows the "item at" tier you pick.
