@@ -1,0 +1,18 @@
+# Grouped, monthly updates (Osiris DevWorks pipeline, rule 7): at most one npm PR and one Actions PR a month.
+# They target main and get CI only. Merge them, then merge main into the active release/X.Y.Z.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
