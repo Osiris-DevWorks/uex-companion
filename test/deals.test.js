@@ -203,8 +203,8 @@ test('deals: sale agreement goes under the total, only for items still to be cra
   const inv = 'Invoice\n- 1 x NDB-30: 5 each = 5 aUEC\n\nTotal: 5 aUEC';
   assert.equal(D.withAgreement(inv, false), inv);
   const t = D.withAgreement(inv, true);
-  assert.ok(t.startsWith(inv + '\n\nThis will be a crafted item.'));
-  assert.ok(t.includes('reply with "I agree"')); assert.ok(t.endsWith('1-star review. To avoid this consequence, maintain communications with the seller or pre-pay for your item before it is crafted.'));
+  assert.equal(t, inv + '\n\n' + D.SALE_AGREEMENT);
+  for (const term of ['"I agree"', 'where it is crafted', '1-star review', 'pre-pay', 'not a guarantee', 'end the deal or wait']) assert.ok(t.includes(term), term);
   assert.equal(D.toBeCrafted({ source: 'crafted', availability: 'on_demand' }), true);
   assert.equal(D.toBeCrafted({ source: 'crafted', availability: 'immediate' }, true), false);
   assert.equal(D.toBeCrafted({ source: 'looted', availability: 'on_demand' }, true), false);

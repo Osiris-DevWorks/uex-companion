@@ -311,12 +311,13 @@
     return { rows: out, total: tot };
   }
 
-  // ---- Sale agreement on invoices (Amr 2026-12-25, his wording): added under the total when an item is made to order.
+  // ---- Sale agreement on invoices (Amr 2026-12-25; his terms, condensed because he wants it as short as possible):
+  // added under the total when an item is made to order.
   const SALE_AGREEMENT = [
-    'This will be a crafted item. If you agree to the following terms, reply with "I agree".',
-    '',
-    '* I agree to pick-up this item at the location in which it is crafted and pay the price listed in the above invoice.',
-    '* Failure to pick-up the item after it is crafted will lead to it being sold to someone else, and will result in a 1-star review. To avoid this consequence, maintain communications with the seller or pre-pay for your item before it is crafted.',
+    'This item will be crafted to order. Reply "I agree" to accept:',
+    '* Pick it up where it is crafted and pay the invoice price above.',
+    '* If you don\'t pick it up, it will be sold to someone else and you will get a 1-star review. To avoid this, stay in touch or pre-pay before it is crafted.',
+    '* This invoice is not a guarantee. I have the materials now, but orders go to whoever can meet first and may use them up. If so, you can end the deal or wait until I have more.',
   ].join('\n');
   /** Is an order line still to be crafted? Its listing decides (crafted, and not immediate / ready for pickup); a
    *  line without a listing counts when a blueprint makes it. */
