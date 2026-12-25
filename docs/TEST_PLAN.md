@@ -32,3 +32,10 @@ Every feature pushed to the release branch adds one section below, titled `#<iss
 - [ ] Add that item to the order and set Secondary to 8xx; confirm Price each rises by 20%, and choosing 5xx puts the first price back.
 - [ ] With Secondary at 8xx, confirm the line under the order compares the upcharge with the extra material cost, and that Copy includes a "Secondary bonuses at 8xx: +20%" line.
 - [ ] Confirm Materials needed lists the secondary material at Q500+ when Secondary is 5xx and at Q800+ when it is 8xx.
+
+## Crafted costs from player prices
+
+- [ ] Open the M7A Cannon listing in Deals; confirm the cost per item is in the millions, not about 71,000, and is close to the Avg cost of the same tier in an order's Materials needed.
+- [ ] Open its Pricing card; confirm every tier shows a cost and markup, and tiers priced under cost are flagged.
+- [ ] Under Advanced, Production cost, confirm Hadanite and Dolivine have a "players" badge, and hovering it shows how many listings the price rests on.
+- [ ] In Published listings, confirm no crafted listing shows a margin grade while its cost is incomplete.

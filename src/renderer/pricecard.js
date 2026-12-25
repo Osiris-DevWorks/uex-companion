@@ -41,7 +41,7 @@
   }
   /** Production cost per band (at its lowest quality), or the listing's own cost per item for every band. */
   function bandCosts(l, crafted) {
-    if (crafted) return l.table.bands.map(function (b) { const c = V.productionCost(l.craft, window.crafted.prices(), b.min, l.valuation); return c.total > 0 ? c.total : null; });
+    if (crafted) return l.table.bands.map(function (b) { const c = V.productionCost(l.craft, window.crafted.prices(), b.min, l.valuation); return c.total > 0 && c.complete ? c.total : null; });
     const u = Number(l.unitCost);
     return l.table.bands.map(function () { return u > 0 ? u : null; });
   }
@@ -68,7 +68,8 @@
     const crafted = V.isCrafted(l);
     if (crafted && V.setup(l)) { keepChosen(l); V.apply(l, defaults()); ctx.changed(); }
     const adv = h('details', {}, h('summary', { text: 'Advanced: table template, rounding, materials, bonus weights, multipliers, sales' }), ctx.advanced);
-    if (crafted && !window.crafted.data.prices) window.crafted.load(false).then(function () { if (root.isConnected) paint(); });
+    const wait = crafted ? matprices.ensure([l.craft]) : null; // a blueprint whose materials were never priced
+    if (crafted && (!window.crafted.data.prices || wait)) Promise.all([window.crafted.load(false), wait]).then(function () { if (root.isConnected) paint(); });
     paint();
     root.refresh = paint;
     return root;

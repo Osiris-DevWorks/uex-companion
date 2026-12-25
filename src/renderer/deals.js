@@ -721,7 +721,8 @@
                 x.sec = k; x.secPct = pcts[k]; x.price = base + Math.round(base * pcts[k] / 100); pr.value = x.price; upd(); check();
               });
               secTd.appendChild(sel); check();
-              if (!crafted.data.prices) crafted.load(false).then(check, function () { /* no prices: no check */ });
+              const wait = matprices.ensure([craft]);
+              if (!crafted.data.prices || wait) Promise.all([crafted.load(false), wait]).then(check, function () { /* no prices: no check */ });
             });
             return h('tr', {}, h('td', { text: x.name + (x.unit && x.unit !== 'unit' ? ' (' + x.unit + ')' : '') }), h('td', { text: x.band >= 0 ? x.bandLabel : '' }), secTd,
               h('td', {}, q), h('td', {}, pr), lt,
@@ -821,32 +822,15 @@
       'Materials at Q' + lineQ(x) + '+ (the lowest quality of the line’s band)' + (CR.secondarySlots(c.craft).some(Boolean) ? ', those for secondary bonuses at Q' + CR.TIER_MINS[x.sec || 0] + '+' : '') + '. Negotiate opens the listing on UEX: UEX’s API has no way to start a deal, so you press Negotiate there.' }));
     await offersFor(body, need);
   }
-  /** The UEX catalog item for a material name, loading the Commodities category once if the catalog lacks it. */
-  let commoditiesLoad = null;
-  async function materialCatalogItem(name) {
-    const base = (S.catalog && S.catalog.items) || [];
-    let item = D.materialItem(name, base);
-    if (item || !bridge.catalogItemsFor || base.some(function (i) { return Number(i.id_category) === 36; })) return item;
-    if (!commoditiesLoad) commoditiesLoad = bridge.catalogItemsFor({ idCategory: 36 }).then(function (r) { return r.ok ? r.data : []; }, function () { return []; });
-    return D.materialItem(name, base.concat(await commoditiesLoad));
-  }
-  /** Cost-to-craft prices for Materials needed rows: { matKey(row): D.matPrice(...) }. Each material's UEX listings
-   *  are read once per 10 minutes (one call per material, through main's rate limiter). */
-  const matListCache = {};
+  /** Cost-to-craft prices for Materials needed rows: { matKey(row): D.matPrice(...) }, from the listings the crafted
+   *  production cost uses too (matprices.js), read again when over 10 minutes old. */
   async function marketPrices(rows) {
     const out = {};
     for (const r of rows) {
       const k = D.matKey(r);
       if (out[k]) continue;
-      const item = await materialCatalogItem(r.material);
-      if (!item) { out[k] = { none: 'not in the UEX catalog' }; continue; }
-      let c = matListCache[item.id];
-      if (!c || Date.now() - c.at > 600000) {
-        c = matListCache[item.id] = { at: Date.now(), p: bridge.materialPrices ? bridge.materialPrices({ idItem: item.id }) : Promise.resolve({ ok: false, error: 'not available' }) };
-      }
-      const res = await c.p;
-      if (!res.ok) { delete matListCache[item.id]; out[k] = { none: 'could not read UEX listings: ' + res.error }; continue; }
-      out[k] = D.matPrice(res.data, r.q, r.unit);
+      const res = await matprices.listings(r.material, 600000);
+      out[k] = res.rows ? D.matPrice(res.rows, r.q, r.unit) : { none: res.error };
     }
     return out;
   }
@@ -946,12 +930,12 @@
           return h('tr', {}, h('td', { text: r.material }),
             on('quality') ? h('td', { text: D.reqQ(r.q) }) : null,
             on('amount') ? h('td', { class: 'num', text: fmtAmount(r.quantity, r.unit) }) : null,
-            on('cost') ? h('td', { class: 'num', text: r.cost == null ? '' : ui.fmt(r.cost), title: r.cost == null ? (r.unit === 'unit' ? 'Count-based: set your own price in Settings > Mineral prices' : 'No price known for ' + r.material) : (r.priceSource === 'own' ? 'Your own price' : 'UEX commodity price') + ', divided by the chance of rolling ' + D.reqQ(r.q) }) : null,
+            on('cost') ? h('td', { class: 'num', text: r.cost == null ? '' : ui.fmt(r.cost), title: r.cost == null ? 'No price known for ' + r.material + (r.priceNote ? ': ' + r.priceNote : '') : r.priceSource === 'player' ? 'Average player price on UEX at ' + D.reqQ(r.q) + ': ' + r.priceNote : (r.priceSource === 'own' ? 'Your own price' : 'UEX commodity price') + ', divided by the chance of rolling ' + D.reqQ(r.q) }) : null,
             on('for') ? h('td', { class: 'small muted', text: r.items.join(', ') }) : null,
             on('source') ? h('td', {}, h('button', { class: 'b sm', text: 'Source', title: 'Other sellers’ UEX listings of ' + r.material, onclick: function () { materialSource(r); } })) : null);
         }),
         on('cost') ? h('tr', { class: 'reqtotal' }, h('td', { text: 'Total estimated cost' }), on('quality') ? h('td') : null, on('amount') ? h('td') : null,
-          h('td', { class: 'num', text: ui.fmt(result.total) + ' aUEC' }), on('for') ? h('td', { class: 'small muted', text: result.complete ? 'UEX commodity prices, as in the crafted cost' : 'Rows without a price are not in the total' }) : null, on('source') ? h('td') : null) : null));
+          h('td', { class: 'num', text: ui.fmt(result.total) + ' aUEC' }), on('for') ? h('td', { class: 'small muted', text: result.complete ? 'Player prices on UEX, as in the crafted cost' : 'Rows without a price are not in the total' }) : null, on('source') ? h('td') : null) : null));
     }
     async function compute() {
       const my = ++run; result = null; paint(); summary.textContent = ''; notesEl.textContent = '';
@@ -962,6 +946,8 @@
       const crafts = await Promise.all(lines.map(function (e) { return craftForLine(e.x); }));
       if (my !== run) return;
       const mats = UEX.crafting.orderMaterials(lines.map(function (e, i) { return matLine(e.x, crafts[i].craft, e.x.name + ' (' + e.d.other + ')'); }));
+      await matprices.ensure(crafts.map(function (k) { return k.craft; }));
+      if (my !== run) return;
       const c = D.reqCosts(mats, crafted.prices(), UEX.valuation);
       result = { rows: c.rows, total: c.total, complete: c.complete, lines: lines.length };
       summary.textContent = 'Materials to craft ' + inc.length + ' deal' + (inc.length === 1 ? '' : 's') + ', ' + lines.length + ' order line' + (lines.length === 1 ? '' : 's') +
@@ -1041,10 +1027,11 @@
             sec.length ? h('td', { class: 'num', text: k < 0 ? '' : k ? '+' + pcts[k] + '%' : 'free' }) : null);
         }))));
     } else if (price) card.appendChild(h('div', { text: 'Price: ' + ui.fmt(price) + ' aUEC' }));
-    let cost = Number(l.unitCost) > 0 ? Number(l.unitCost) : null;
+    let cost = Number(l.unitCost) > 0 ? Number(l.unitCost) : null, missing = [];
     const V = UEX.valuation;
-    if (!cost && V.isCrafted(l) && t) { const c = V.productionCost(l.craft, crafted.prices(), t.bands[t.refBand].min, l.valuation || {}); if (c && c.total > 0) cost = c.total; }
-    if (cost && price) {
+    if (!cost && V.isCrafted(l) && t) { const c = V.productionCost(l.craft, crafted.prices(), t.bands[t.refBand].min, l.valuation || {}); if (c && c.total > 0) cost = c.total; missing = c.missing; }
+    if (cost && missing.length) card.appendChild(h('div', { text: 'Cost per item at least ' + ui.fmt(Math.round(cost)) + ' aUEC · no price for ' + missing.join(', ') + ' (listed band)' }));
+    else if (cost && price) {
       const m = UEX.margin.of(price, cost);
       card.appendChild(h('div', { text: 'Cost per item ' + ui.fmt(Math.round(cost)) + ' aUEC · profit ' + ui.fmt(Math.round(m.profit)) + ' · markup x' + m.markup.toFixed(2) + ' (listed band)' }));
     }

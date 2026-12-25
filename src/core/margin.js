@@ -64,7 +64,8 @@
   function row(l, o) {
     o = o || {};
     const c = costOf(l, o.productionCost);
-    const m = of(l.price, c.cost);
+    // a cost with material prices missing is only a lower bound, so it gives no margin or grade (Amr 2026-12-25)
+    const m = c.source === 'crafted' && o.costComplete === false ? null : of(l.price, c.cost);
     return {
       l: l, name: String(l.label || l.title || '').toLowerCase(), price: Number(l.price) > 0 ? Number(l.price) : null,
       cost: c.cost, costSource: c.source, costComplete: c.source === 'crafted' ? o.costComplete !== false : true,
@@ -129,9 +130,8 @@
   /** Short text for the list: "B Good · 62% · +1,200,000 profit (x2.6)". */
   function text(r, fmt) {
     fmt = fmt || function (n) { return Math.round(n).toLocaleString('en-US'); };
-    if (r.grade === 'none') return r.price ? 'no cost data' : 'no price';
-    return r.grade + ' ' + label(r.grade) + ' · ' + Math.round(r.marginPct) + '% · ' + (r.profit >= 0 ? '+' : '') + fmt(r.profit) + ' profit' +
-      (r.costComplete ? '' : ' (cost partial)');
+    if (r.grade === 'none') return !r.price ? 'no price' : r.cost && !r.costComplete ? 'cost incomplete' : 'no cost data';
+    return r.grade + ' ' + label(r.grade) + ' · ' + Math.round(r.marginPct) + '% · ' + (r.profit >= 0 ? '+' : '') + fmt(r.profit) + ' profit';
   }
 
   // ---------------------------------------------------------------- the whole UEX market for an item (v1.9.14)
@@ -244,8 +244,8 @@
     const t = st && st.busiest;
     if (!t || !costAt) return null;
     const c = costAt(t.min);
-    const m = of(t.price, c && c.total);
-    return m ? Object.assign({ tier: t, complete: c.complete !== false }, m) : { tier: t, price: t.price, cost: null };
+    const m = c && c.complete === false ? null : of(t.price, c && c.total);
+    return m ? Object.assign({ tier: t, complete: true }, m) : { tier: t, price: t.price, cost: null };
   }
 
   /**

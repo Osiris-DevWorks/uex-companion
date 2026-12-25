@@ -350,16 +350,16 @@
     const want = Array.isArray(saved) && saved.length ? saved : REQ_COLUMNS.map(function (c) { return c.key; });
     return REQ_COLUMNS.filter(function (c) { return c.fixed || want.indexOf(c.key) >= 0; }).map(function (c) { return c.key; });
   }
-  /** Adds `cost` to each requisition row: amount x price per SCU / chance the mineral rolls at or above the quality
-   *  needed, the Production cost formula (V = core/valuation, prices = { uex, own }). null when no price is known
-   *  (count-based ingredients need your own price). Returns { rows, total, complete }. */
+  /** Adds `cost` to each requisition row: amount x valuation.unitCost at the quality needed, the Production cost
+   *  formula (V = core/valuation, prices = { uex, own, player }). null when no price is known. Returns { rows, total,
+   *  complete }. */
   function reqCosts(rows, prices, V) {
     let total = 0, complete = true;
     const out = (rows || []).map(function (r) {
-      const p = V.materialPrice(r.material, prices, r.unit), odds = Math.max(V.pAtLeast(r.material, r.q), 1e-6);
-      const cost = r.quantity > 0 && p.price != null ? Math.round(r.quantity * p.price / odds) : null;
+      const p = V.unitCost(r.material, prices, r.q, r.unit);
+      const cost = r.quantity > 0 && p.each != null ? Math.round(r.quantity * p.each) : null;
       if (cost == null) complete = false; else total += cost;
-      return Object.assign({}, r, { cost: cost, priceSource: p.source });
+      return Object.assign({}, r, { cost: cost, priceSource: p.source, priceNote: p.note });
     });
     return { rows: out, total: total, complete: complete };
   }
