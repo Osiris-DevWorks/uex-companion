@@ -13,6 +13,7 @@ const DEFAULT_DATA = {
   wizardDrafts: [],     // in-progress listing wizard sessions [{ id, savedAt, title, step, state }]
   catalog: { fetchedAt: 0, categories: [], items: [] },
   goneListings: [],     // UEX listing ids of your deals that UEX no longer returns (Deals tab hides those deals)
+  dealTerms: {},        // per open deal you are selling: the tier prices its UEX listing advertised, kept for its order
   log: [],
 };
 

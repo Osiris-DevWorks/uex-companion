@@ -96,7 +96,18 @@
     return m.ok;
   }
 
-  function state() { return S.deals || (S.deals = { rows: [], msgs: {}, seen: {}, at: 0, error: '' }); }
+  function state() { return S.deals || (S.deals = { rows: [], msgs: {}, seen: {}, terms: {}, at: 0, error: '' }); }
+
+  /** Reads the prices deals you are selling were opened at into st.terms[deal id]: { price, tiers }, null (the listing
+   *  advertises none) or 'failed'. Known ones are not asked again; failed ones are. */
+  async function loadTerms(deals, all) {
+    const st = state(), sell = deals.filter(function (d) { return d.role === 'seller' && d.idListing; });
+    if (!all && !sell.length) return;
+    const r = await bridge.dealTerms({ deals: sell.map(function (d) { return { id: d.id, idListing: d.idListing }; }), all: !!all });
+    sell.forEach(function (d) { const t = r.ok ? r.data[d.id] : undefined; st.terms[d.id] = t === undefined ? st.terms[d.id] || 'failed' : t; });
+  }
+  /** The deal's opening prices, or null when there are none or they are not read yet. */
+  const termsOf = function (d) { const t = state().terms[d.id]; return t && t.tiers ? t : null; };
 
   /** Re-reads the deal list (one call; the returned promise resolves then), and afterwards, in the background, the
    *  messages of recently active deals whose activity date moved, redrawing as they arrive. */
@@ -138,6 +149,7 @@
         show(g);
         if (st.rows.map(function (d) { return d.id; }).join() !== before) { badge(); redraw(); await readNew(); } // some left, or one is back
       }
+      await loadTerms(all.filter(function (d) { return !(g.ok && g.data[d.idListing]); }), g.ok);
       await runAuto();
     })().catch(function (e) { st.error = e && e.message ? e.message : String(e); done(st); })
       .finally(function () { running = null; listing = null; badge(); });
@@ -454,10 +466,14 @@
           const a = lastAuto(d); if (!a || a.skipped) return null;
           return h('div', { class: 'small ' + (a.ok === false ? 'bad' : 'muted'), text: 'Auto-response "' + (a.rule || 'rule') + '" ' + (a.ok === false ? 'failed ' + ago(a.at) + ': ' + (a.error || '') : 'sent ' + ago(a.at)) });
         })()));
-      if (l) box.appendChild(context(l));
+      if (l) box.appendChild(context(l, termsOf(d)));
       // The order builder sits right under the listing's quality/price card (Amr 2026-12-02); filled in below,
       // once the reply box it can write into exists.
       const orderSlot = h('div'); box.appendChild(orderSlot);
+      // Usually read already by the background refresh; a deal opened before that gets its prices now.
+      if (d.role === 'seller' && d.idListing && state().terms[d.id] === undefined) {
+        loadTerms([d]).then(function () { if (selected === d.id) redraw(); });
+      }
       const thread = h('div', { class: 'card thread' });
       if (!st.msgs[d.id]) {
         thread.appendChild(h('div', { class: 'muted', text: 'Loading messages…' }));
@@ -529,6 +545,15 @@
     try { localStorage.setItem(ORDER_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ }
     return o;
   }
+  /** A deal's opening prices as bandOptions rows. `tier` keeps the quality range on the line, as the listing's table may
+   *  have dropped that band since (then band is -1). */
+  function termOptions(l, terms) {
+    const t = L.effectiveTable(l);
+    return terms.tiers.map(function (x) {
+      const tier = { min: x.min, max: x.max };
+      return { band: t ? t.bands.findIndex(function (b) { return Number(b.min) === x.min; }) : -1, tier: tier, ref: x.ref, label: P.bandLabel(tier, S.settings.bandNames), price: x.price };
+    });
+  }
   /** Each band of a listing with its price: [{ band, label, price }]; one 'Listed price' row without a table. */
   function bandOptions(l) {
     const t = L.effectiveTable(l), price = Number(l.price) || 0;
@@ -547,7 +572,7 @@
   function invoiceText(o, bonuses, note) {
     const t = totals(o);
     const lines = o.lines.map(function (x, i) {
-      return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 ? ', ' + P.tierText(x.bandLabel) : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
+      return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 || x.tier ? ', ' + P.tierText(x.bandLabel) : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
         ': ' + ui.fmt(x.price) + ' each = ' + ui.fmt(lineTotal(x)) + ' aUEC' + (bonuses && bonuses[i] ? '\n  Bonuses: ' + bonuses[i] : '') +
         (x.sec > 0 ? '\n  Secondary bonuses at ' + CR.TIER_NAMES[x.sec] + ': +' + x.secPct + '% (' + ui.fmt(CR.splitUpcharge(x.price, x.secPct).up) + ' aUEC' + (x.qty > 1 ? ' each' : '') + ', included)' : '');
     });
@@ -560,6 +585,7 @@
   function matLine(x, craft, name) { return { craft: craft, qty: x.qty, q: lineQ(x), secQ: CR.TIER_MINS[x.sec || 0], name: name || x.name }; }
   /** The band an order line is at: its listing's table, else the standard bands. */
   function lineBand(x) {
+    if (x.tier) return x.tier;
     const l = x.listingId ? S.listings.find(function (y) { return y.id === x.listingId; }) : null, t = l ? L.effectiveTable(l) : null;
     const b = t ? t.bands[x.band >= 0 ? x.band : t.refBand] : !l ? P.STD_BANDS[x.band] : null;
     return b && (x.q == null || Number(x.q) === Number(b.min)) ? b : null; // the table changed since the line was added
@@ -616,28 +642,38 @@
       const bSel = h('select'), qty = h('input', { type: 'number', min: 1, step: 1, value: 1, class: 'qty', title: 'Quantity' });
       const priceIn = h('input', { type: 'number', min: 0, step: 1000, class: 'price', placeholder: 'Price each', title: 'Price each (aUEC)' });
       const note = h('span', { class: 'small muted' });
+      // The deal's own listing goes at the prices it was opened at, not today's (Amr 2026-12-26).
+      const atTerms = function (p) { return p && p.listing && p.listing === dealListing ? termsOf(d) : null; };
       const bandsFor = function (p) {
+        if (atTerms(p)) return termOptions(p.listing, atTerms(p));
         if (p && p.listing) return bandOptions(p.listing);
         return P.STD_BANDS.map(function (b, i) { return { band: i, label: P.bandLabel(b, S.settings.bandNames), price: null }; });
       };
       const fillBands = function () {
         bSel.textContent = '';
-        bandsFor(pick).forEach(function (b) { bSel.appendChild(h('option', { value: b.band, text: b.label + (b.price ? ' · ' + ui.fmt(b.price) : '') })); });
+        const opts = bandsFor(pick);
+        opts.forEach(function (b, i) { bSel.appendChild(h('option', { value: i, text: b.label + (b.price ? ' · ' + ui.fmt(b.price) : '') })); });
         const t = pick && pick.listing ? L.effectiveTable(pick.listing) : null;
-        const want = String(t ? t.refBand : P.STD_REF);
+        const at = opts.findIndex(function (b) { return b.tier ? b.ref : b.band === (t ? t.refBand : P.STD_REF); }), want = String(Math.max(0, at));
         if ([].some.call(bSel.options, function (op) { return op.value === want; })) bSel.value = want;
         fillPrice();
       };
       const fillPrice = function () {
-        const b = bandsFor(pick).find(function (x) { return String(x.band) === bSel.value; });
+        const b = bandsFor(pick)[Number(bSel.value)];
         priceIn.value = b && b.price ? b.price : '';
+        paintNote(b);
+      };
+      // Says when the price has to be typed: custom and unlisted items, and negotiable tiers of a listing (v1.9.50).
+      const paintNote = function (b) {
+        const from = !pick ? '' : pick.kind === 'custom' ? 'Custom item: type its price.' : !pick.listing ? 'Not in your listings: type its price.'
+          : pick.kind === 'listing' ? '' : 'Prices from your listing ' + listingName(pick.listing);
+        const own = pick && pick.listing && pick.listing === dealListing ? state().terms[d.id] : null;
+        const when = own && own.tiers ? 'Prices from when this deal was opened.' : own === 'failed' ? 'Could not read the prices this deal was opened at from UEX: these are your current ones.' : '';
+        note.textContent = [from, when, pick && pick.listing && b && !b.price ? b.label + ' is negotiable: type the price you agreed.' : ''].filter(Boolean).join(' · ');
       };
       bSel.addEventListener('change', fillPrice);
       const choose = function (p, quiet) {
         pick = p; search.value = p.name; results.textContent = '';
-        note.textContent = p.kind === 'custom' ? 'Custom item: type its price.' : p.listing
-          ? (p.kind === 'listing' ? '' : 'Prices from your listing ' + listingName(p.listing))
-          : 'Not in your listings: type its price.';
         fillBands(); if (!quiet) (priceIn.value ? qty : priceIn).focus();
       };
       const sources = function () {
@@ -665,11 +701,14 @@
       const addBtn = h('button', { class: 'b sm primary', text: 'Add', onclick: function () {
         if (!pick && search.value.trim()) choose({ name: search.value.trim(), kind: 'custom', listing: null });
         if (!pick) { search.focus(); return; }
-        const b = bandsFor(pick).find(function (x) { return String(x.band) === bSel.value; });
-        const l = pick.listing;
+        if (pick.listing && pick.listing === dealListing && d.role === 'seller' && state().terms[d.id] === undefined) { ui.toast('Still reading this deal’s prices from UEX. Try again in a moment.', 'err'); return; }
+        const b = bandsFor(pick)[Number(bSel.value)];
+        const l = pick.listing, price = D.typedPrice(priceIn.value);
+        // A blank price used to go on the order as 0 (Amr 2026-12-26: a negotiable Pitman tier). A typed 0 is kept.
+        if (price == null) { ui.toast('Type a price for ' + pick.name + ' first.', 'err'); priceIn.focus(); return; }
         if (!o.lines.length || !o.createdAt) o.createdAt = o.createdAt && o.lines.length ? o.createdAt : Date.now();
-        o.lines.push({ listingId: l ? l.id : null, name: pick.name, band: b ? b.band : -1, bandLabel: b ? b.label : '', unit: (l && l.unit) || 'unit', q: lineQ({ listingId: l ? l.id : null, band: b ? b.band : -1 }),
-          qty: Math.max(1, Math.round(Number(qty.value) || 1)), price: Math.max(0, Number(priceIn.value) || 0) });
+        o.lines.push({ listingId: l ? l.id : null, name: pick.name, band: b ? b.band : -1, bandLabel: b ? b.label : '', tier: b && b.tier ? b.tier : undefined, unit: (l && l.unit) || 'unit', q: b && b.tier ? b.tier.min : lineQ({ listingId: l ? l.id : null, band: b ? b.band : -1 }),
+          qty: Math.max(1, Math.round(Number(qty.value) || 1)), price: price });
         save(); draw();
       } });
       card.appendChild(h('div', { class: 'row' }, h('div', { class: 'pickwrap' }, search, results), bSel, qty, priceIn, addBtn));
@@ -724,7 +763,7 @@
               const wait = matprices.ensure([craft]);
               if (!crafted.data.prices || wait) Promise.all([crafted.load(false), wait]).then(check, function () { /* no prices: no check */ });
             });
-            return h('tr', {}, h('td', { text: x.name + (x.unit && x.unit !== 'unit' ? ' (' + x.unit + ')' : '') }), h('td', { text: x.band >= 0 ? x.bandLabel : '' }), secTd,
+            return h('tr', {}, h('td', { text: x.name + (x.unit && x.unit !== 'unit' ? ' (' + x.unit + ')' : '') }), h('td', { text: x.band >= 0 || x.tier ? x.bandLabel : '' }), secTd,
               h('td', {}, q), h('td', {}, pr), lt,
               h('td', { class: 'nowrap' }, h('button', { class: 'b sm', text: 'Source materials', title: 'Find UEX listings of the materials this line needs', onclick: function () { sourceDialog(x); } }),
                 h('button', { class: 'b sm', text: '✕', title: 'Remove', onclick: function () { o.lines.splice(i, 1); save(); draw(); } })));
@@ -915,7 +954,7 @@
           excluded = excluded.filter(function (x) { return x !== d.id; }); if (!e.currentTarget.checked) excluded.push(d.id);
           lsSet(REQ_EXCL, excluded); paintDeals(); compute();
         } }), h('span', {}, h('b', { text: d.other }), ' · ' + dealName(d), h('span', { class: 'small muted', text: ' · order ' + new Date(o.createdAt || d.opened).toLocaleDateString() + (d.role === 'buyer' ? ' · you are buying' : '') }),
-          h('br'), h('span', { class: 'small muted', text: o.lines.map(function (x) { return x.qty + ' × ' + x.name + (x.band >= 0 && x.bandLabel ? ', ' + x.bandLabel : ''); }).join('; ') }))));
+          h('br'), h('span', { class: 'small muted', text: o.lines.map(function (x) { return x.qty + ' × ' + x.name + ((x.band >= 0 || x.tier) && x.bandLabel ? ', ' + x.bandLabel : ''); }).join('; ') }))));
       });
     };
     function paint() {
@@ -1006,12 +1045,18 @@
   }
 
   /** Price by band and your cost/margin for the listing a deal is about, so a quote needs no tab switch. */
-  function context(l) {
-    const t = L.effectiveTable(l), price = Number(l.price) || 0;
-    const card = h('div', { class: 'card small' }, h('b', { text: 'Your listing: ' + (l.label || l.title) }));
+  function context(l, terms) {
+    let t = L.effectiveTable(l), price = Number(l.price) || 0, fixed = null;
+    // In a deal the prices are the ones it was opened at (Amr 2026-12-26), not today's.
+    const at = terms ? terms.tiers.findIndex(function (x) { return x.ref; }) : -1;
+    if (at >= 0) {
+      t = { bands: terms.tiers.map(function (x) { return { min: x.min, max: x.max, mult: 1 }; }), refBand: at };
+      price = terms.price; fixed = terms.tiers.map(function (x) { return x.price; });
+    }
+    const card = h('div', { class: 'card small' }, h('b', { text: 'Your listing: ' + (l.label || l.title) + (fixed ? ' · prices when this deal was opened' : '') }));
     if (t && price) {
       const step = l.priceStep != null ? l.priceStep : L.DEFAULT_PRICE_STEP;
-      const prices = P.bandPrices(t, price, step);
+      const prices = fixed || P.bandPrices(t, price, step);
       // Stats per tier to the right of the price (Amr 2026-12-25): primary bonuses, and for items with secondary ones what
       // they are at that tier and its upcharge.
       const cr = l.craft && (l.craft.effects || []).length ? l.craft : null, sec = cr ? CR.secondaryStats(cr) : [], pcts = CR.upcharges(l.upcharge);

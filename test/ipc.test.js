@@ -24,7 +24,7 @@ const call = (n, a) => handlers[n]({}, a);
 const L = require('../src/core/listing');
 
 test('all expected IPC handlers are registered', () => {
-  for (const n of ['store:load', 'creds:set', 'creds:test', 'listing:preview', 'listing:post', 'listing:repost', 'listing:delete', 'catalog:sync', 'market:observations', 'imagegen:generate', 'open:external', 'csv:exportListings', 'image:data', 'image:cutout', 'image:saveComposite', 'assets:info', 'open:assetFolder', 'log:get', 'live:fetchMine', 'image:download', 'image:enhance', 'image:crop', 'open:reveal', 'market:averages', 'log:error', 'open:logFile', 'market:tierPrices', 'market:stats', 'market:materialListings', 'market:materialPrices', 'store:saveDrafts', 'craft:search', 'craft:blueprint', 'live:negotiations', 'deals:messages', 'deals:listingsGone', 'deals:send', 'live:setStock', 'market:commodityPrices', 'blueprints:scan', 'image:import', 'wiki:imageSearch', 'wiki:imageFetch', 'update:check', 'update:download', 'update:install', 'update:openRelease'])
+  for (const n of ['store:load', 'creds:set', 'creds:test', 'listing:preview', 'listing:post', 'listing:repost', 'listing:delete', 'catalog:sync', 'market:observations', 'imagegen:generate', 'open:external', 'csv:exportListings', 'image:data', 'image:cutout', 'image:saveComposite', 'assets:info', 'open:assetFolder', 'log:get', 'live:fetchMine', 'image:download', 'image:enhance', 'image:crop', 'open:reveal', 'market:averages', 'log:error', 'open:logFile', 'market:tierPrices', 'market:stats', 'market:materialListings', 'market:materialPrices', 'store:saveDrafts', 'craft:search', 'craft:blueprint', 'live:negotiations', 'deals:messages', 'deals:listingsGone', 'deals:terms', 'deals:send', 'live:setStock', 'market:commodityPrices', 'blueprints:scan', 'image:import', 'wiki:imageSearch', 'wiki:imageFetch', 'update:check', 'update:download', 'update:install', 'update:openRelease'])
     assert.ok(handlers[n], n);
 });
 
@@ -175,6 +175,25 @@ test('wizard drafts persist in data.json and come back with store:load', async (
   assert.deepEqual((await call('store:load')).data.wizardDrafts, [d]);
   await call('store:saveDrafts', { drafts: 'junk' });
   assert.deepEqual((await call('store:load')).data.wizardDrafts, []);
+});
+
+test('deals:terms: a deal keeps the prices its listing advertised when first read', async () => {
+  await call('creds:set', { token: 'T', secret: 'x'.repeat(40) });
+  let price = 3000000, asked = 0;
+  global.fetch = async (url) => {
+    asked++; const id = Number(new URL(url).searchParams.get('id'));
+    if (id === 92) return { ok: false, status: 500, text: async () => 'boom' };
+    return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok', data: { id, price: 2200000, description: 'Uncommon (6xx): 2,200,000 aUEC\n\nRare (7xx): ' + price.toLocaleString('en-US') + ' aUEC' } }) };
+  };
+  const r = await call('deals:terms', { deals: [{ id: 1, idListing: 91 }, { id: 2, idListing: 92 }] });
+  assert.equal(r.data[1].tiers[1].price, 3000000);
+  assert.equal(2 in r.data, false, 'an unreadable listing is left out');
+  const n = asked; price = 9000000;
+  assert.equal((await call('deals:terms', { deals: [{ id: 1, idListing: 91 }] })).data[1].tiers[1].price, 3000000);
+  assert.equal(asked, n, 'kept, not asked again');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(userData, 'data.json'), 'utf8')).dealTerms[1].price, 2200000);
+  await call('deals:terms', { deals: [{ id: 3, idListing: 91 }], all: true });
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(userData, 'data.json'), 'utf8')).dealTerms), ['3'], 'closed deals are forgotten');
 });
 
 test('deals:listingsGone: listings UEX no longer returns are gone; failed checks report nothing', async () => {

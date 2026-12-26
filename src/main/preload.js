@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('bridge', {
   negotiations: call('live:negotiations'),
   dealMessages: call('deals:messages'),
   dealListingsGone: call('deals:listingsGone'),
+  dealTerms: call('deals:terms'),
   sendDealMessage: call('deals:send'),
   commodityPrices: call('market:commodityPrices'),
   downloadImage: call('image:download'),
