@@ -329,7 +329,7 @@
 
   const COMPARE_TEXT = "Compare this part's stats at every quality band: ";
 
-  const CRAFT_NOTE = 'Stats: change from base across the band, with every material at that quality.';
+  const CRAFT_NOTE = 'Stats: change from base across the band, with the materials for them at that quality.';
 
   /** The listing's own text: generated from its table, or written by hand (imported listings keep the posted text). */
   function baseDescription(l) {
@@ -338,10 +338,14 @@
     if (!tbl) return l.descriptionManual || '';
     const craft = l.craft && l.craft.effects && l.craft.effects.length ? l.craft : null;
     const link = compareUrl(l);
+    // The tier applies to the primary bonuses; secondary ones are 500+ for free (Amr 2026-12-25). The weighted-average
+    // rule would promise buyers otherwise, so it only stays when every stat is primary.
+    const main = craft ? crafting.primaryStats(craft) : [];
+    const secondary = craft ? crafting.secondaryStats(craft) : [];
     return pricing.buildDescription(tbl, { tiers: true, itemNoun: tbl.itemNoun, footer: l.descriptionFooter, extra: l.descriptionExtra,
       price: Number(l.price) > 0 ? Number(l.price) : 0, step: l.priceStep == null ? DEFAULT_PRICE_STEP : l.priceStep, currency: 'aUEC',
-      bandStats: craft ? function (b) { return crafting.bandLines(craft, b, { list: true }); } : null, bandNote: CRAFT_NOTE,
-      rule: craft && l.valuation && l.valuation.rule ? l.valuation.rule : '',
+      bandStats: craft ? function (b) { return crafting.bandLines(craft, b, { list: true, only: main }); } : null, bandNote: CRAFT_NOTE,
+      rule: secondary.length ? crafting.secondaryNote(secondary, crafting.upcharges(l.upcharge)) : craft && l.valuation && l.valuation.rule ? l.valuation.rule : '',
       link: link ? COMPARE_TEXT + link : '' });
   }
 

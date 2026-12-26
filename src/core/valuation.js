@@ -225,6 +225,19 @@
     const known = list.filter(function (s) { return s.cost != null; });
     return { total: known.reduce(function (t, s) { return t + s.cost; }, 0), complete: list.length > 0 && known.length === list.length, slots: list };
   }
+  /** Extra production cost of the secondary-only slots at quality q instead of the free 500: null when an amount or
+   *  price is missing, or there are none. */
+  function secondaryExtraCost(craft, prices, q, v) {
+    const flags = CR.secondarySlots(craft);
+    if (!flags.some(Boolean)) return null;
+    const names = craft.slots.filter(function (s, i) { return flags[i]; }).map(function (s) { return s.name; });
+    const at = function (x) {
+      return productionCost(craft, prices, x, v).slots.filter(function (s) { return names.indexOf(s.name) >= 0; })
+        .reduce(function (t, s) { return t == null || s.cost == null ? null : t + s.cost; }, 0);
+    };
+    const hi = at(q), lo = at(500);
+    return hi == null || lo == null ? null : Math.max(0, hi - lo);
+  }
   /** Cost per band (at each band's lowest quality) beside its price: [{ label, cost, price, markup, belowFloor }].
    *  basePrice = the list price; floor = warn when price < floor x cost. */
   function bandCosts(table, craft, prices, v, basePrice, step, floor) {
@@ -274,5 +287,5 @@
   }
 
   return { MINERALS, DEFAULT_COST_FLOOR, isCrafted, listPrice, setup, apply, defaultWeight, statWeight, mineral, mineralName, phi, pAtLeast, slots, weightedSlots,
-    weightedQuality, ruleText, direction, bonusValue, fitCurve, modelTable, materialPrice, commodityPrices, productionCost, bandCosts };
+    weightedQuality, ruleText, direction, bonusValue, fitCurve, modelTable, materialPrice, commodityPrices, productionCost, secondaryExtraCost, bandCosts };
 });

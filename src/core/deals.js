@@ -325,6 +325,13 @@
     if (!listing) return !!hasBlueprint;
     return listing.source === 'crafted' && ['immediate', 'ready_pickup'].indexOf(listing.availability || 'immediate') < 0;
   }
+  /** What an invoice line says about a crafted item at a band: { text, secondary }. text = its primary bonuses ('' when
+   *  none change); secondary = it has bonuses crafting.secondaryNote covers. CR = core/crafting. */
+  function lineBonuses(craft, band, CR) {
+    if (!craft || !band || !(craft.effects || []).length) return { text: '', secondary: false };
+    const main = CR.primaryStats(craft);
+    return { text: CR.bandLines(craft, band, { only: main, noSplit: true }).join(', '), secondary: CR.stats(craft).length > main.length };
+  }
   function withAgreement(invoice, crafted) { return crafted ? invoice + '\n\n' + SALE_AGREEMENT : invoice; }
 
   // ---- Requisition list (Amr 2026-12-11): every material needed to craft the orders of all open deals that have one
@@ -386,5 +393,5 @@
   /** Tab-separated text of reqExport, for Copy (pastes into a spreadsheet as columns). */
   function reqText(grid) { return grid.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n'); }
 
-  return { SALE_AGREEMENT, toBeCrafted, withAgreement, matPrice, matCosts, matKey, unitFactor, REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
+  return { lineBonuses, SALE_AGREEMENT, toBeCrafted, withAgreement, matPrice, matCosts, matKey, unitFactor, REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
 });

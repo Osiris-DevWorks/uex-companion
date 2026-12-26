@@ -229,12 +229,15 @@ function register() {
   // Deals tab: which of the deals' listings UEX no longer returns (deleted; GET /marketplace_listings?id= comes back
   // empty). The website hides deals on those, so the tab does too (Amr 2026-12-17). A gone listing stays gone for the
   // session; one still there is re-checked after 30 minutes; a failed check reports nothing, so the deal stays.
+  // Gone ones are remembered between starts (Amr 2026-12-25: the list was slow to appear) and checked again once per
+  // start, so a listing UEX only hid for a while comes back. known: true answers from memory, without calling UEX.
   const listingSeen = {};
+  (store.data.goneListings || []).forEach((id) => { listingSeen[id] = { gone: true, at: 0, old: true }; });
   handle('deals:listingsGone', async (a) => {
     const ids = Array.from(new Set(((a && a.ids) || []).map(Number).filter((n) => n > 0)));
-    const now = Date.now(), todo = ids.filter((id) => { const c = listingSeen[id]; return !c || (!c.gone && now - c.at > 1800000); });
+    const now = Date.now(), todo = ids.filter((id) => { const c = listingSeen[id]; return !c || c.old || (!c.gone && now - c.at > 1800000); });
     const c = lookups();
-    for (let i = 0; i < todo.length; i += 4) {
+    for (let i = 0; i < todo.length && !(a && a.known); i += 4) {
       await Promise.all(todo.slice(i, i + 4).map(async (id) => {
         try {
           // ?id= answers with the listing itself (an object) when it exists, an empty list when it does not
@@ -245,6 +248,9 @@ function register() {
       }));
     }
     const gone = {}; ids.forEach((id) => { if (listingSeen[id] && listingSeen[id].gone) gone[id] = true; });
+    // remember only what the open deals still use, so the list cannot grow forever
+    const keep = Object.keys(gone).map(Number).sort((x, y) => x - y);
+    if (todo.length && !(a && a.known) && JSON.stringify(keep) !== JSON.stringify(store.data.goneListings || [])) { store.data.goneListings = keep; store.save(); }
     return gone;
   });
   // Deals tab: one deal's messages, and a reply. The renderer confirms every reply with the user before calling this.
@@ -473,6 +479,7 @@ function register() {
     if (cover) img = readForUpload(cover);
     const footer = store.data.settings.storeFooter;
     pricingLib.setBandNames(store.data.settings.bandNames);
+    require('../core/crafting').setUpcharges(store.data.settings.upcharge);
     const v = listingLib.validate(l, { imageBytes: img ? img.bytes : null, storeFooter: footer });
     const payload = listingLib.buildPayload(l, { production: !!a.production, imageBase64: img && img.base64, storeFooter: footer });
     return { v, payload };

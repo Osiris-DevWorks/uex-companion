@@ -108,21 +108,36 @@
     running = (async function () {
       const r = await bridge.negotiations({});
       if (!r.ok) { st.error = r.error; st.at = st.at || Date.now(); done(st); return; }
-      let rows = D.openDeals(r.data);
-      const g = await bridge.dealListingsGone({ ids: rows.map(function (d) { return d.idListing; }) });
-      if (g.ok) rows = D.withoutGone(rows, g.data); // deals on deleted listings, hidden as on UEX
-      st.error = ''; st.rows = rows; st.at = Date.now();
-      const open = {}; st.rows.forEach(function (d) { open[d.id] = true; });
-      Object.keys(st.msgs).forEach(function (k) { if (!open[k]) { delete st.msgs[k]; delete st.seen[k]; } });
+      // Deals on deleted listings are hidden, as on UEX. Asking UEX about every listing takes half a minute, so the list
+      // starts with the deleted ones already known, and the full check runs after the messages (Amr 2026-12-25).
+      const all = D.openDeals(r.data), ids = all.map(function (d) { return d.idListing; });
+      const show = function (g) {
+        st.rows = g.ok ? D.withoutGone(all, g.data) : all;
+        const open = {}; st.rows.forEach(function (d) { open[d.id] = true; });
+        Object.keys(st.msgs).forEach(function (k) { if (!open[k]) { delete st.msgs[k]; delete st.seen[k]; } });
+      };
+      show(await bridge.dealListingsGone({ ids: ids, known: true }));
+      st.error = ''; st.at = Date.now();
       done(st);
-      const todo = st.rows.filter(function (d) { return active(d) && !(st.msgs[d.id] && st.seen[d.id] === d.modified); });
-      st.loading = todo.length;
-      for (let i = 0; i < todo.length; i++) {
-        await loadMessages(todo[i]);
-        st.loading = todo.length - i - 1;
-        if (i % 3 === 2 || !st.loading) { badge(); redraw(); }
+      // Newest activity first: a deal appears once its messages are read.
+      const readNew = async function () {
+        const todo = st.rows.filter(function (d) { return active(d) && !(st.msgs[d.id] && st.seen[d.id] === d.modified); })
+          .sort(function (a, b) { return b.modified - a.modified; });
+        st.loading = todo.length;
+        for (let i = 0; i < todo.length; i++) {
+          await loadMessages(todo[i]);
+          st.loading = todo.length - i - 1;
+          if (i % 3 === 2 || !st.loading) { badge(); redraw(); }
+        }
+        st.loading = 0;
+      };
+      await readNew();
+      const before = st.rows.map(function (d) { return d.id; }).join();
+      const g = await bridge.dealListingsGone({ ids: ids });
+      if (g.ok) {
+        show(g);
+        if (st.rows.map(function (d) { return d.id; }).join() !== before) { badge(); redraw(); await readNew(); } // some left, or one is back
       }
-      st.loading = 0;
       await runAuto();
     })().catch(function (e) { st.error = e && e.message ? e.message : String(e); done(st); })
       .finally(function () { running = null; listing = null; badge(); });
@@ -528,20 +543,31 @@
     const pct = Math.min(100, Math.max(0, Number(o.discountPct) || 0)), off = Math.round(sub * pct / 100);
     return { sub: sub, pct: pct, off: off, total: sub - off };
   }
-  function invoiceText(o) {
+  /** bonuses: per line, its primary bonus text or ''; note: a sentence under the total. */
+  function invoiceText(o, bonuses, note) {
     const t = totals(o);
-    const lines = o.lines.map(function (x) {
+    const lines = o.lines.map(function (x, i) {
       return '- ' + x.qty + ' x ' + x.name + (x.band >= 0 ? ', ' + P.tierText(x.bandLabel) : '') + (x.unit && x.unit !== 'unit' ? ' (per ' + x.unit + ')' : '') +
-        ': ' + ui.fmt(x.price) + ' each = ' + ui.fmt(lineTotal(x)) + ' aUEC';
+        ': ' + ui.fmt(x.price) + ' each = ' + ui.fmt(lineTotal(x)) + ' aUEC' + (bonuses && bonuses[i] ? '\n  Bonuses: ' + bonuses[i] : '') +
+        (x.sec > 0 ? '\n  Secondary bonuses at ' + CR.TIER_NAMES[x.sec] + ': +' + x.secPct + '% (' + ui.fmt(CR.splitUpcharge(x.price, x.secPct).up) + ' aUEC' + (x.qty > 1 ? ' each' : '') + ', included)' : '');
     });
     return ['Invoice'].concat(lines, [''], t.pct ? ['Subtotal: ' + ui.fmt(t.sub) + ' aUEC', 'Discount (' + t.pct + '%): -' + ui.fmt(t.off) + ' aUEC'] : [],
-      ['Total: ' + ui.fmt(t.total) + ' aUEC']).join('\n');
+      ['Total: ' + ui.fmt(t.total) + ' aUEC'], note ? ['', note] : []).join('\n');
   }
-  /** The invoice as sent: with the sale agreement (Amr 2026-12-25) when you are selling and any line is still to be
+  const CR = UEX.crafting;
+  /** An order line for crafting.orderMaterials: secondary-only slots at the secondary tier the buyer pays for (500 when
+   *  free), the rest at the line's band minimum. */
+  function matLine(x, craft, name) { return { craft: craft, qty: x.qty, q: lineQ(x), secQ: CR.TIER_MINS[x.sec || 0], name: name || x.name }; }
+  /** The band an order line is at: its listing's table, else the standard bands. */
+  function lineBand(x) {
+    const l = x.listingId ? S.listings.find(function (y) { return y.id === x.listingId; }) : null, t = l ? L.effectiveTable(l) : null;
+    const b = t ? t.bands[x.band >= 0 ? x.band : t.refBand] : !l ? P.STD_BANDS[x.band] : null;
+    return b && (x.q == null || Number(x.q) === Number(b.min)) ? b : null; // the table changed since the line was added
+  }
+  /** The invoice as sent: with the primary bonuses of items to be crafted, the secondary-bonus note and the sale agreement (Amr 2026-12-25) when you are selling and any line is still to be
    *  crafted. A line without a listing is looked up as a blueprint, owned ones first; if that fails, a toast says so. */
   async function fullInvoice(d, o) {
-    const text = invoiceText(o);
-    if (d.role !== 'seller') return text;
+    if (d.role !== 'seller') return invoiceText(o);
     const owned = S.blueprintScan && !S.blueprintScan.error ? S.blueprintScan.rows || [] : [];
     const unchecked = [];
     const crafted = await Promise.all(o.lines.map(async function (x) {
@@ -557,7 +583,14 @@
     }));
     const any = crafted.some(Boolean);
     if (!any && unchecked.length) ui.toast('No sale agreement added: could not check whether ' + unchecked.join(', ') + ' is crafted.', 'err');
-    return D.withAgreement(text, any);
+    // Primary bonuses at the band ordered; not from a stand-in blueprint (`via`: another piece of the set).
+    const lines = await Promise.all(o.lines.map(async function (x, i) {
+      if (!crafted[i]) return { text: '', secondary: false };
+      const c = await craftForLine(x);
+      return D.lineBonuses(c.via ? null : c.craft, lineBand(x), UEX.crafting);
+    }));
+    const note = lines.some(function (b) { return b.secondary; }) ? UEX.crafting.secondaryNote() : '';
+    return D.withAgreement(invoiceText(o, lines.map(function (b) { return b.text; }), note), any);
   }
 
   function orderCard(d, dealListing, ta, sendText) {
@@ -651,21 +684,51 @@
         if (t.pct) sumEl.appendChild(h('div', { class: 'small muted', text: 'Subtotal ' + ui.fmt(t.sub) + ' · discount ' + t.pct + '% -' + ui.fmt(t.off) }));
         sumEl.appendChild(h('div', { class: 'total', text: 'Total ' + ui.fmt(t.total) + ' aUEC' }));
       };
+      const checks = o.lines.map(function () { return h('div'); });
       if (o.lines.length) {
         card.appendChild(h('table', { class: 'ordertbl' },
-          h('tr', {}, ['Item', 'Quality', 'Qty', 'Price each', 'Line total', ''].map(function (x) { return h('th', { text: x }); })),
+          h('tr', {}, ['Item', 'Quality', 'Secondary', 'Qty', 'Price each', 'Line total', ''].map(function (x) { return h('th', { text: x }); })),
           o.lines.map(function (x, i) {
             const lt = h('td', { class: 'num', text: ui.fmt(lineTotal(x)) });
             const upd = function () { lt.textContent = ui.fmt(lineTotal(x)); save(); sum(); mats(); };
             const q = h('input', { type: 'number', min: 1, step: 1, value: x.qty, class: 'qty' });
             q.addEventListener('input', function () { x.qty = Math.max(0, Math.round(Number(q.value) || 0)); upd(); });
             const pr = h('input', { type: 'number', min: 0, step: 1000, value: x.price, class: 'price' });
-            pr.addEventListener('input', function () { x.price = Math.max(0, Number(pr.value) || 0); upd(); });
-            return h('tr', {}, h('td', { text: x.name + (x.unit && x.unit !== 'unit' ? ' (' + x.unit + ')' : '') }), h('td', { text: x.band >= 0 ? x.bandLabel : '' }),
+            pr.addEventListener('input', function () { x.price = Math.max(0, Number(pr.value) || 0); upd(); check(); });
+            // Secondary tier (Amr 2026-12-25): adds its upcharge % to the price each, and warns when that does not cover
+            // the extra material cost (x the cost floor in Settings). Only for items still to be crafted.
+            const secTd = h('td'), l = x.listingId ? S.listings.find(function (y) { return y.id === x.listingId; }) : null;
+            let craft = null;
+            const check = function () {
+              const el = checks[i]; el.textContent = ''; el.className = 'small';
+              if (!craft || !(x.sec > 0)) return;
+              const extra = UEX.valuation.secondaryExtraCost(craft, crafted.prices(), CR.TIER_MINS[x.sec], (l && l.valuation) || {});
+              if (extra == null) return;
+              const up = CR.splitUpcharge(x.price, x.secPct).up, ok = up >= crafted.floor() * extra;
+              el.className = 'small ' + (ok ? 'ok' : 'warn');
+              el.textContent = x.name + ': ' + (ok ? 'secondary upcharge ' : '⚠ secondary upcharge too low, ') + ui.fmt(up) + ' vs about ' + ui.fmt(Math.round(extra)) + ' in extra material cost' + (x.qty > 1 ? ' (each)' : '') + '.';
+            };
+            if (d.role === 'seller') craftForLine(x).then(function (c) {
+              if (!c.craft || c.via || !CR.secondaryStats(c.craft).length || (!(x.sec > 0) && !D.toBeCrafted(l, true))) return;
+              craft = c.craft;
+              const pcts = CR.upcharges(l && l.upcharge);
+              const sel = h('select', { title: 'Secondary bonuses: ' + CR.secondaryStats(craft).join(', ') }, CR.TIER_NAMES.map(function (n, k) {
+                const p = k === x.sec ? x.secPct : pcts[k];
+                return h('option', { value: k, text: n + (k ? ' (+' + p + '%)' : ' (free)'), selected: k === (x.sec || 0) });
+              }));
+              sel.addEventListener('change', function () {
+                const base = x.sec > 0 ? CR.splitUpcharge(x.price, x.secPct).base : Number(x.price) || 0, k = Number(sel.value);
+                x.sec = k; x.secPct = pcts[k]; x.price = base + Math.round(base * pcts[k] / 100); pr.value = x.price; upd(); check();
+              });
+              secTd.appendChild(sel); check();
+              if (!crafted.data.prices) crafted.load(false).then(check, function () { /* no prices: no check */ });
+            });
+            return h('tr', {}, h('td', { text: x.name + (x.unit && x.unit !== 'unit' ? ' (' + x.unit + ')' : '') }), h('td', { text: x.band >= 0 ? x.bandLabel : '' }), secTd,
               h('td', {}, q), h('td', {}, pr), lt,
               h('td', { class: 'nowrap' }, h('button', { class: 'b sm', text: 'Source materials', title: 'Find UEX listings of the materials this line needs', onclick: function () { sourceDialog(x); } }),
                 h('button', { class: 'b sm', text: '✕', title: 'Remove', onclick: function () { o.lines.splice(i, 1); save(); draw(); } })));
           })));
+        checks.forEach(function (el) { card.appendChild(el); });
       }
       const disc = h('input', { type: 'number', min: 0, max: 100, step: 1, value: o.discountPct || 0, class: 'qty' });
       disc.addEventListener('input', function () { o.discountPct = Number(disc.value) || 0; save(); sum(); });
@@ -696,7 +759,7 @@
         if (!matsEl.firstChild) matsEl.appendChild(h('div', { class: 'small muted', text: 'Working out materials…' }));
         Promise.all(o.lines.map(craftForLine)).then(function (crafts) {
           if (run !== matsRun) return;
-          const rows = UEX.crafting.orderMaterials(o.lines.map(function (x, i) { return { craft: crafts[i].craft, qty: x.qty, q: lineQ(x), name: x.name }; }));
+          const rows = UEX.crafting.orderMaterials(o.lines.map(function (x, i) { return matLine(x, crafts[i].craft); }));
           matsEl.textContent = '';
           matsEl.appendChild(h('h3', { text: 'Materials needed' }));
           if (rows.length) {
@@ -724,7 +787,7 @@
             };
             paintMats(null);
             matsEl.appendChild(tblEl);
-            matsEl.appendChild(h('div', { class: 'small muted', text: 'Every material at the lowest quality of the line’s band, the same assumption the app’s band stats and costs use. Costs come from other players’ UEX listings (asks and sold-outs, buy orders only when nothing else) in that quality’s tier (5xx, 6xx, 7xx, 8xx, 900-949, 950+) only; a tier with none is estimated (~) from a price curve through the tiers that have listings; listings over 30 days old, priced 0 or 1, naming several qualities or far off the rest are left out. Hover a cost for its basis.' }));
+            matsEl.appendChild(h('div', { class: 'small muted', text: 'Materials for primary bonuses at the lowest quality of the line’s band; those for secondary bonuses only at Q500, or at the secondary tier ordered. Costs come from other players’ UEX listings (asks and sold-outs, buy orders only when nothing else) in that quality’s tier (5xx, 6xx, 7xx, 8xx, 900-949, 950+) only; a tier with none is estimated (~) from a price curve through the tiers that have listings; listings over 30 days old, priced 0 or 1, naming several qualities or far off the rest are left out. Hover a cost for its basis.' }));
             marketPrices(rows).then(function (prices) { if (run === matsRun) paintMats(prices); });
           }
           const notes = [];
@@ -752,10 +815,10 @@
     const c = await craftForLine(x);
     body.textContent = '';
     if (!c.craft) { body.appendChild(h('p', { text: 'No blueprint found for ' + x.name + (c.why ? ' (' + c.why + ')' : '') + ', so its materials are unknown.' })); return; }
-    const need = UEX.crafting.orderMaterials([{ craft: c.craft, qty: x.qty, q: lineQ(x), name: x.name }]);
+    const need = UEX.crafting.orderMaterials([matLine(x, c.craft)]);
     if (!need.length) { body.appendChild(h('p', { text: 'The blueprint lists no materials.' })); return; }
     body.appendChild(h('p', { class: 'small muted', text: (c.via ? 'Using the ' + c.via + ' blueprint from its listing. ' : '') +
-      'Every material at Q' + lineQ(x) + '+ (the lowest quality of the line’s band). Negotiate opens the listing on UEX: UEX’s API has no way to start a deal, so you press Negotiate there.' }));
+      'Materials at Q' + lineQ(x) + '+ (the lowest quality of the line’s band)' + (CR.secondarySlots(c.craft).some(Boolean) ? ', those for secondary bonuses at Q' + CR.TIER_MINS[x.sec || 0] + '+' : '') + '. Negotiate opens the listing on UEX: UEX’s API has no way to start a deal, so you press Negotiate there.' }));
     await offersFor(body, need);
   }
   /** The UEX catalog item for a material name, loading the Commodities category once if the catalog lacks it. */
@@ -898,11 +961,11 @@
       if (!crafted.data.prices) await crafted.load(false).catch(function () { return null; });
       const crafts = await Promise.all(lines.map(function (e) { return craftForLine(e.x); }));
       if (my !== run) return;
-      const mats = UEX.crafting.orderMaterials(lines.map(function (e, i) { return { craft: crafts[i].craft, qty: e.x.qty, q: lineQ(e.x), name: e.x.name + ' (' + e.d.other + ')' }; }));
+      const mats = UEX.crafting.orderMaterials(lines.map(function (e, i) { return matLine(e.x, crafts[i].craft, e.x.name + ' (' + e.d.other + ')'); }));
       const c = D.reqCosts(mats, crafted.prices(), UEX.valuation);
       result = { rows: c.rows, total: c.total, complete: c.complete, lines: lines.length };
       summary.textContent = 'Materials to craft ' + inc.length + ' deal' + (inc.length === 1 ? '' : 's') + ', ' + lines.length + ' order line' + (lines.length === 1 ? '' : 's') +
-        '. Each material at the lowest quality of its line’s band, the same assumption as each order’s own Materials needed.';
+        '. Each material at the lowest quality of its line’s band (secondary bonuses: of the secondary tier ordered), the same assumption as each order’s own Materials needed.';
       lines.forEach(function (e, i) {
         const k = crafts[i];
         if (!k.craft) notesEl.appendChild(h('div', { class: 'small bad-text', text: e.x.name + ' (deal with ' + e.d.other + '): no blueprint found' + (k.why ? ' (' + k.why + ')' : '') + ', so its materials are not counted.' }));
@@ -963,10 +1026,20 @@
     if (t && price) {
       const step = l.priceStep != null ? l.priceStep : L.DEFAULT_PRICE_STEP;
       const prices = P.bandPrices(t, price, step);
-      card.appendChild(h('table', { class: 'bandtbl' }, t.bands.map(function (b, i) {
-        return h('tr', { class: i === t.refBand ? 'ref' : '' }, h('td', { text: P.bandLabel(b, S.settings.bandNames) }),
-          h('td', { class: 'num', text: prices[i] == null ? 'negotiable' : ui.fmt(prices[i]) + ' aUEC' }), h('td', { class: 'muted', text: i === t.refBand ? 'listed' : '' }));
-      })));
+      // Stats per tier to the right of the price (Amr 2026-12-25): primary bonuses, and for items with secondary ones what
+      // they are at that tier and its upcharge.
+      const cr = l.craft && (l.craft.effects || []).length ? l.craft : null, sec = cr ? CR.secondaryStats(cr) : [], pcts = CR.upcharges(l.upcharge);
+      const stat = function (b, only) { return CR.bandLines(cr, b, { only: only, noSplit: true }).join(', '); };
+      card.appendChild(h('div', { class: 'scrollx' }, h('table', { class: 'bandtbl' },
+        cr ? h('tr', { class: 'muted' }, h('td'), h('td', { class: 'num', text: 'Price' }), h('td', { text: 'Primary bonus' }),
+          sec.length ? h('td', { text: 'Secondary at this tier' }) : null, sec.length ? h('td', { class: 'num', text: 'Upcharge' }) : null) : null,
+        t.bands.map(function (b, i) {
+          const k = CR.tierOf(b.min);
+          return h('tr', { class: i === t.refBand ? 'ref' : '' }, h('td', { text: P.bandLabel(b, S.settings.bandNames) + (i === t.refBand ? ' · listed' : '') }),
+            h('td', { class: 'num', text: prices[i] == null ? 'negotiable' : ui.fmt(prices[i]) + ' aUEC' }),
+            cr ? h('td', { text: stat(b, CR.primaryStats(cr)) }) : null, sec.length ? h('td', { text: stat(b, sec) }) : null,
+            sec.length ? h('td', { class: 'num', text: k < 0 ? '' : k ? '+' + pcts[k] + '%' : 'free' }) : null);
+        }))));
     } else if (price) card.appendChild(h('div', { text: 'Price: ' + ui.fmt(price) + ' aUEC' }));
     let cost = Number(l.unitCost) > 0 ? Number(l.unitCost) : null;
     const V = UEX.valuation;

@@ -210,3 +210,15 @@ test('deals: sale agreement goes under the total, only for items still to be cra
   assert.equal(D.toBeCrafted({ source: 'looted', availability: 'on_demand' }, true), false);
   assert.equal(D.toBeCrafted(null, true), true); assert.equal(D.toBeCrafted(null, false), false);
 });
+
+test('deals: invoice lines show primary bonuses only, and flag secondary ones', () => {
+  const CR = require('../src/core/crafting');
+  const e = (stat, slot, atMin, atMax) => ({ stat, slot, qmin: 0, qmax: 1000, atMin, atMax, type: 'multiplicative' });
+  const laser = { effects: [e('Integrity', 0, 0.8, 1.2), e('Impact Force', 1, 0.8, 1.2), e('Impact Force', 2, 0.8, 1.2)] };
+  assert.deepEqual(D.lineBonuses(laser, { min: 700, max: 799 }, CR), { text: 'Impact Force +16 to +23.9%', secondary: true });
+  const armour = { effects: [e('Max Temp', 0, 0.8, 1.2)] };
+  assert.equal(D.lineBonuses(armour, { min: 700, max: 799 }, CR).secondary, false);
+  assert.deepEqual(CR.primaryStats({ effects: [e('Integrity', 0, 0.8, 1.2)] }), ['Integrity']);
+  assert.deepEqual(CR.primaryStats({ effects: [e('Recoil Kick', 0, 1.2, 0.8), e('Fire Rate', 1, 0.9, 1.1)] }), ['Fire Rate']);
+  assert.deepEqual(D.lineBonuses(null, { min: 700, max: 799 }, CR), { text: '', secondary: false });
+});

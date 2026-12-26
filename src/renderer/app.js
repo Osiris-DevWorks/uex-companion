@@ -78,6 +78,7 @@
     if (!r.ok) { document.getElementById('main').textContent = 'Failed to load data: ' + r.error; return; }
     Object.assign(S, { settings: r.data.settings, listings: r.data.listings, customTables: r.data.customTables, wizardDrafts: r.data.wizardDrafts || [], creds: r.data.creds, log: r.data.log, catalogMeta: r.data.catalogMeta, dataDir: r.data.dataDir, assets: r.data.assets, logFile: r.data.logFile, version: r.data.version || '' });
     UEX.pricing.setBandNames(S.settings.bandNames);
+    UEX.crafting.setUpcharges(S.settings.upcharge);
     const unset = S.listings.filter(function (l) { return (l.craft && (!l.craftDefaultsSet || (!l.stockDefaultsSet && !UEX.listing.isLive(l)))) || !l.unitDefaultsSet || !l.lowOffSet; }).length;
     S.listings.forEach(UEX.listing.normalize);
     // Craftable listings made before craftDefaults existed (crafted / on demand) and armor listings made before v1.9.11

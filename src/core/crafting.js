@@ -213,10 +213,56 @@
     const vl = String(Math.round((base + dl) * 10) / 10), vh = String(Math.round((base + dh) * 10) / 10);
     return (a === b ? b : a + ' to ' + b) + ' °C (' + (vl === vh ? vh : vl + ' to ' + vh) + ' °C)';
   }
+  /** Stats a buyer orders by, for invoices (Amr 2026-12-25); the rest are secondary. An item with only secondary-type
+   *  stats counts them all as primary. */
+  const SECONDARY = /integrity|health|durab|mass|weight|signature|emission|recoil|fuel burn/i;
+  function primaryStats(craft) {
+    const all = stats(craft), main = all.filter(function (s) { return !SECONDARY.test(s); });
+    return main.length ? main : all;
+  }
+  function secondaryStats(craft) { const main = primaryStats(craft); return stats(craft).filter(function (s) { return main.indexOf(s) < 0; }); }
+  /** Per craft.slots entry: true when the slot only moves secondary stats, so its material follows the secondary tier. */
+  function secondarySlots(craft) {
+    const sec = secondaryStats(craft);
+    return ((craft && craft.slots) || []).map(function (s, i) {
+      const own = craft.effects.filter(function (e) { return e.slot === i; });
+      return own.length > 0 && own.every(function (e) { return sec.indexOf(e.stat) >= 0; });
+    });
+  }
+
+  // ---- Secondary upcharge (Amr 2026-12-25, mockup approved): % of the item's price per secondary tier (5xx, 6xx, 7xx,
+  // 8xx, 90x-94x, 95x+). 5xx is always free. Defaults are module state like the band names (settings.upcharge, set by
+  // app.js, the Settings card and main's prepare()); a listing's own l.upcharge wins.
+  const TIER_MINS = [500, 600, 700, 800, 900, 950];
+  const TIER_NAMES = ['5xx', '6xx', '7xx', '8xx', '90x-94x', '95x+'];
+  const DEFAULT_UPCHARGE = [0, 5, 10, 20, 50, 100];
+  function cleanUpcharge(own, base) {
+    return base.map(function (d, i) {
+      const v = own && own[i] != null && own[i] !== '' ? Number(own[i]) : NaN;
+      return i === 0 ? 0 : isFinite(v) && v >= 0 ? v : d;
+    });
+  }
+  let upchargeDefaults = DEFAULT_UPCHARGE.slice();
+  function setUpcharges(own) { upchargeDefaults = cleanUpcharge(own, DEFAULT_UPCHARGE); }
+  /** The six percentages for a listing's own list (or none). */
+  function upcharges(own) { return cleanUpcharge(own, upchargeDefaults); }
+  /** Tier index of a quality (0 = 5xx), -1 below 500. */
+  function tierOf(q) { let k = -1; TIER_MINS.forEach(function (m, i) { if (Number(q) >= m) k = i; }); return k; }
+  /** Splits a price that includes a pct upcharge: { base, up }. */
+  function splitUpcharge(price, pct) { const base = Math.round((Number(price) || 0) / (1 + pct / 100)); return { base: base, up: (Number(price) || 0) - base }; }
+
+  /** Amr's rule for secondary bonuses, shared by descriptions (naming the stats, with the upcharges) and invoices. */
+  function secondaryNote(names, pcts) {
+    const up = pcts ? 'Upgrades, as % of the item price: ' + pcts.slice(1).map(function (p, i) { return TIER_NAMES[i + 1] + ' +' + p + '%'; }).join(', ') + '.'
+      : 'Higher secondary tiers cost extra.';
+    return 'Secondary bonuses' + (names && names.length ? ' (' + names.join(', ') + ')' : '') + ' are guaranteed to be 500+ quality, free of charge. ' + up;
+  }
+  /** opts.only: just these stats; opts.noSplit: totals without the per-slot split. */
   function bandLines(craft, band, opts) {
     const list = opts && opts.list;
     const parts = [];
     bandBonuses(craft, band).forEach(function (b) {
+      if (opts && opts.only && opts.only.indexOf(b.stat) < 0) return;
       const base = tempBase(craft, b.stat);
       if (base != null) {
         const tt = tempText(base, b.lo, b.hi);
@@ -225,7 +271,7 @@
       }
       const sg = shownSign(b.stat);
       const t = changeText(b.stat, sg * b.lo, sg * b.hi);
-      if (t) parts.push(b.stat + (list ? ': ' : ' ') + t + slotSplit(craft, b.stat, band));
+      if (t) parts.push(b.stat + (list ? ': ' : ' ') + t + (opts && opts.noSplit ? '' : slotSplit(craft, b.stat, band)));
     });
     return parts;
   }
@@ -236,14 +282,18 @@
    *  craft.materials (every ingredient, v1.9.22) and falls back to craft.slots (only the ones with quality effects)
    *  for older snapshots. Ingredients without a known amount are skipped. */
   function orderMaterials(lines) {
+    // x.secQ: the quality for slots that only move secondary stats (500 unless the buyer pays for more)
     const out = {}, list = [];
     (lines || []).forEach(function (x) {
       const c = x.craft, n = Number(x.qty) || 0;
       if (!c || n <= 0) return;
       const mats = c.materials && c.materials.length ? c.materials : c.slots || [];
+      const flags = x.secQ != null ? secondarySlots(c) : [], used = {};
       mats.forEach(function (m) {
+        const si = flags.length ? c.slots.findIndex(function (s, i) { return !used[i] && s.name === (m.slot != null ? m.slot : m.name) && s.material === m.material; }) : -1;
+        if (si >= 0) used[si] = true;
         if (!(m.quantity > 0)) return;
-        const name = m.material || m.slot || 'Unknown', unit = m.unit || 'scu', q = Number(x.q) || 0;
+        const name = m.material || m.slot || 'Unknown', unit = m.unit || 'scu', q = Number(si >= 0 && flags[si] ? x.secQ : x.q) || 0;
         const k = name.toLowerCase() + '|' + unit + '|' + q;
         if (!out[k]) { out[k] = { material: name, unit: unit, quantity: 0, q: q, items: [] }; list.push(out[k]); }
         out[k].quantity += m.quantity * n;
@@ -254,5 +304,5 @@
     return list.sort(function (a, b) { return a.material.localeCompare(b.material) || a.q - b.q; });
   }
 
-  return { shownSign, TEMP_PIVOT, isTemp, tempBase, tempText, orderMaterials, fromBlueprint, materialOf, quantityOf, rangesOf, effectAt, flatUnit, stale, points, stats, bonusAt, bandBonuses, fmtPct, fmtUnits, changeText, bandLines, bandText };
+  return { secondaryStats, secondarySlots, TIER_MINS, TIER_NAMES, DEFAULT_UPCHARGE, setUpcharges, upcharges, tierOf, splitUpcharge, primaryStats, secondaryNote, shownSign, TEMP_PIVOT, isTemp, tempBase, tempText, orderMaterials, fromBlueprint, materialOf, quantityOf, rangesOf, effectAt, flatUnit, stale, points, stats, bonusAt, bandBonuses, fmtPct, fmtUnits, changeText, bandLines, bandText };
 });

@@ -1153,6 +1153,20 @@
         h('span', { class: 'small muted', text: 'Your default bonus weights: ' + (weights.length ? weights.map(function (k) { return k + ' ' + s.statWeights[k]; }).join(', ') : 'built-in (Integrity, health, mass and signature 0.25; temperature and resistance 0.5; others 1)') }),
         weights.length ? h('button', { class: 'b sm', text: 'Reset to built-in', onclick: async function () { s.statWeights = {}; await saveS(); S.nav('settings'); } }) : null)));
 
+    // Secondary upcharge (core/crafting.js, Amr 2026-12-25): default % per secondary tier; a listing can set its own.
+    pane.appendChild(h('h2', { text: 'Secondary bonus upcharge' }));
+    const CRF = UEX.crafting, upc = CRF.upcharges();
+    const saveUp = async function (list) { s.upcharge = list; CRF.setUpcharges(list); await saveS(); };
+    pane.appendChild(h('div', { class: 'card' },
+      h('div', { class: 'small muted', text: 'Crafted items: the tier ordered applies to the primary bonuses. Secondary bonuses are 500+ free of charge; a higher secondary tier adds this % of the item price. Used in the Pricing card, deal orders, invoices and descriptions. Changing it changes the description of crafted listings, so live ones show as changed until you replace them on UEX.' }),
+      h('div', { class: 'grid' }, CRF.TIER_NAMES.map(function (t, i) {
+        if (!i) return null;
+        const inp = h('input', { type: 'number', min: 0, step: 1, value: upc[i] });
+        inp.addEventListener('change', function () { const n = Number(inp.value); if (inp.value === '' || !(n >= 0)) { inp.value = upc[i]; return; } upc[i] = n; saveUp(upc.slice()); });
+        return ui.field(t + ' secondaries: + % of the price', inp);
+      })),
+      h('div', { class: 'row' }, h('button', { class: 'b sm', text: 'Use defaults', onclick: async function () { await saveUp(null); S.nav('settings'); } }))));
+
     // Margin rating (core/margin.js): markup thresholds for the A-F grades on Listings / Published listings. Local only.
     pane.appendChild(h('h2', { text: 'Margin rating' }));
     const mr = s.marginRatings = UEX.margin.thresholds(s.marginRatings);

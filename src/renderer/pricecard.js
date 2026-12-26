@@ -63,6 +63,7 @@
     const postIt = ctx.draft ? 'It is posted when you post the listing.' : 'Use Replace on UEX to post it.';
     const posted = ctx.draft ? 'Nothing is posted until you post the listing.' : 'Nothing is posted until you use Replace on UEX.';
     let fit = null; // { data, res, stat } after "Fit to UEX"
+    let upBase = null; // item tier (band index) the Upcharge price row is worked out for; null = the listed band
     let preview = null; // { method, edits: { band index: UEC } } while a method is being tried
     const crafted = V.isCrafted(l);
     if (crafted && V.setup(l)) { keepChosen(l); V.apply(l, defaults()); ctx.changed(); }
@@ -226,6 +227,35 @@
         if (b.negotiable || !(base > 0) || i === l.table.refBand || !r || r.mult == null) return null;
         return P.roundTo(base * r.mult, step(l));
       });
+    }
+
+    /** Secondary upcharge (Amr 2026-12-25, mockup approved): % per secondary tier (your defaults unless changed here)
+     *  and what it comes to in aUEC at one of the listing's tiers. null for items without secondary bonuses. */
+    function upchargeRows(prices) {
+      const CR = UEX.crafting, t = l.table;
+      if (!crafted || !CR.secondaryStats(l.craft).length) return null;
+      const pcts = CR.upcharges(l.upcharge);
+      const priced = t.bands.map(function (b, i) { return i; }).filter(function (i) { return prices[i] > 0; });
+      if (upBase == null || priced.indexOf(upBase) < 0) upBase = null;
+      const at = upBase == null ? t.refBand : upBase, price = Number(prices[at]) || 0;
+      const sel = h('select', { title: 'Item tier for the upcharge price' }, priced.map(function (i) { return h('option', { value: i, text: P.bandLabel(t.bands[i]) + ': ' + ui.fmt(prices[i]), selected: i === at }); }));
+      sel.addEventListener('change', function () { upBase = Number(sel.value); paint(); });
+      const pctCell = function (p, i) {
+        if (!i) return h('td', { class: 'num', text: 'free' });
+        const inp = h('input', { type: 'number', min: 0, step: 1, class: 'num pct', value: p, title: 'Upcharge for ' + CR.TIER_NAMES[i] + ' secondary bonuses, % of the item price' });
+        inp.addEventListener('change', function () {
+          const n = Number(inp.value); if (inp.value === '' || !(n >= 0)) { inp.value = p; return; }
+          const own = pcts.slice(); own[i] = n; l.upcharge = own; changed();
+        });
+        return h('td', { class: 'num' }, inp);
+      };
+      return h('div', { class: 'upcharge' },
+        h('div', { class: 'row' }, h('b', { text: 'Secondary upcharge' }), h('span', { class: 'small muted', text: CR.secondaryStats(l.craft).join(', ') + ': % of the price at the tier ordered. ' + (l.upcharge ? 'Set for this listing.' : 'From your defaults in Settings; change it here for this listing only.') }),
+          l.upcharge ? h('button', { class: 'b sm', text: 'Use my defaults', onclick: function () { delete l.upcharge; changed(); } }) : null),
+        h('div', { class: 'scrollx' }, h('table', { class: 't' },
+          h('thead', {}, h('tr', {}, h('th', { text: 'Secondary tier' }), CR.TIER_NAMES.map(function (n) { return h('th', { class: 'num', text: n }); }))),
+          h('tbody', {}, h('tr', {}, h('td', { text: 'Upcharge %' }), pcts.map(pctCell)),
+            h('tr', {}, h('td', {}, 'Upcharge price (aUEC), item at ', sel), pcts.map(function (p, i) { return h('td', { class: 'num', text: !i ? 'free' : price > 0 ? '+' + ui.fmt(Math.round(price * p / 100)) : '–' }); }))))));
     }
 
     function paint() {
@@ -462,6 +492,7 @@
       } else {
         root.appendChild(h('div', { class: 'small muted', text: 'Typing a band price applies it at once (method: Manual). ' + posted }));
       }
+      const upEl = upchargeRows(cmp); if (upEl) root.appendChild(upEl);
       root.appendChild(adv);
       if (l.pricing && l.pricing.autoMatch) autoMatch();
     }
