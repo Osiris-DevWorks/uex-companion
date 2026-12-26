@@ -40,3 +40,10 @@ Every feature pushed to the release branch adds one section below, titled `#<iss
 - [ ] Under Advanced, Production cost, confirm Hadanite and Dolivine have a "players" badge, and hovering it shows how many listings the price rests on.
 - [ ] In Published listings, confirm no crafted listing shows a margin grade while its cost is incomplete.
 - [ ] Change the list price of a live listing without reposting it, then use Sync from UEX (and restart the app); confirm your new price stays.
+
+## Open deals keep their prices
+
+- [ ] Open the Pitman Mining Laser deal; confirm the listing box and the Order card show 2,200,000 (6xx), 3,000,000 (7xx), 6,350,000 (8xx), 13,650,000 (90x-94x) and 20,200,000 (95x+), the prices on its UEX listing.
+- [ ] Add it at 8xx; confirm the line says 6,350,000, and Copy puts that price in the invoice.
+- [ ] Open a Mirage deal; confirm 5xx is offered at 250,000 although the app's listing now starts at 6xx.
+- [ ] In the same order, search for a different listing with a negotiable tier (M8A Cannon, 8xx) and press Add with the price empty; confirm nothing is added and a message asks for a price.

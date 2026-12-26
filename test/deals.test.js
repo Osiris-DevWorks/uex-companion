@@ -71,6 +71,31 @@ test('client: negotiation messages and replies use the secret key; a reply is ne
   assert.match(calls[calls.length - 1].url, /marketplace_negotiations_messages\?hash=abc$/);
 });
 
+test('deals: the tier prices a UEX listing advertises', () => {
+  const text = 'Price by quality tier (listed price is for Uncommon, 6xx):\n\nUncommon (6xx): 2,200,000 aUEC\n- Integrity: +4 to +8%\n\nEpic (8xx): 6,350,000 aUEC\r\n- Impact Force: +24 to +31.9% (Emitter +12 to +16%)\n\nLegendary (90x-94x): negotiable\n\nMythic (95x+): 20,200,000 aUEC\n\nPrices are based on current UEX marketplace trends.';
+  const a = D.advertised({ price: '2200000', description: text });
+  assert.equal(a.price, 2200000);
+  assert.deepEqual(a.tiers.map((t) => [t.min, t.max, t.price, t.ref]), [[600, 699, 2200000, true], [800, 899, 6350000, false], [900, 949, null, false], [950, 1000, 20200000, false]]);
+  assert.equal(D.advertised({ price: 5, description: 'A set.\n- Helmet' }), null);
+  // Reads back what the app writes, custom ranges included.
+  const P = require('../src/core/pricing');
+  const t = { refBand: 1, bands: [{ min: 0, max: 499, mult: 0.5 }, { min: 500, max: 599, mult: 1 }, { min: 600, max: 799, mult: 2 }, { min: 900, max: 979, mult: 4 }, { min: 980, max: 1000, mult: 5, negotiable: true }] };
+  [true, false].forEach((tiers) => {
+    const r = D.advertised({ price: 1000000, description: P.buildDescription(t, { price: 1000000, step: 50000, tiers }) });
+    assert.deepEqual(r.tiers.map((x) => [x.min, x.max, x.price]), [[0, 499, 500000], [500, 599, 1000000], [600, 799, 2000000], [900, 979, 4000000], [980, 1000, null]]);
+  });
+});
+
+test('deals: a blank order price is not 0 (negotiable tiers have none)', () => {
+  const P = require('../src/core/pricing');
+  const t = { refBand: 0, bands: [{ min: 600, max: 699, mult: 1 }, { min: 800, max: 899, mult: 2.88, negotiable: true }] };
+  const prices = P.bandPrices(t, 2200000, 50000);
+  assert.equal(D.typedPrice(prices[0]), 2200000);
+  assert.equal(D.typedPrice(prices[1]), null);
+  assert.equal(D.typedPrice(''), null); assert.equal(D.typedPrice(' '), null); assert.equal(D.typedPrice('-5'), null);
+  assert.equal(D.typedPrice('0'), 0); assert.equal(D.typedPrice('6350000'), 6350000);
+});
+
 test('deals: order items search listings, then blueprints, then the catalog', () => {
   const set = { id: 's', title: 'Novian Crossbows - All Variants' };
   const src = { listings: [{ name: 'Novian Crossbows - All Variants', listing: set }, { name: 'JS-300', listing: { id: 'j' } }],

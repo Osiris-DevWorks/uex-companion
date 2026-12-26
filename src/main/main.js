@@ -233,17 +233,19 @@ function register() {
   // start, so a listing UEX only hid for a while comes back. known: true answers from memory, without calling UEX.
   const listingSeen = {};
   (store.data.goneListings || []).forEach((id) => { listingSeen[id] = { gone: true, at: 0, old: true }; });
+  // Asks UEX for one listing and notes whether it is still there and the prices it advertises.
+  const seeListing = async (id) => {
+    // ?id= answers with the listing itself (an object) when it exists, an empty list when it does not
+    const d = await lookups().listings({ id: id }), rows = Array.isArray(d) ? d : d ? [d] : [];
+    const row = rows.find((r) => r && Number(r.id) === id);
+    return (listingSeen[id] = { gone: !row, at: Date.now(), terms: row ? dealsLib.advertised(row) : null });
+  };
   handle('deals:listingsGone', async (a) => {
     const ids = Array.from(new Set(((a && a.ids) || []).map(Number).filter((n) => n > 0)));
     const now = Date.now(), todo = ids.filter((id) => { const c = listingSeen[id]; return !c || c.old || (!c.gone && now - c.at > 1800000); });
-    const c = lookups();
     for (let i = 0; i < todo.length && !(a && a.known); i += 4) {
       await Promise.all(todo.slice(i, i + 4).map(async (id) => {
-        try {
-          // ?id= answers with the listing itself (an object) when it exists, an empty list when it does not
-          const d = await c.listings({ id: id }), rows = Array.isArray(d) ? d : d ? [d] : [];
-          listingSeen[id] = { gone: !rows.some((r) => r && Number(r.id) === id), at: Date.now() };
-        }
+        try { await seeListing(id); }
         catch (e) { logger.warn('deals:listingsGone', e, { id: id }); }
       }));
     }
@@ -252,6 +254,27 @@ function register() {
     const keep = Object.keys(gone).map(Number).sort((x, y) => x - y);
     if (todo.length && !(a && a.known) && JSON.stringify(keep) !== JSON.stringify(store.data.goneListings || [])) { store.data.goneListings = keep; store.save(); }
     return gone;
+  });
+  // The prices a deal was opened at (Amr 2026-12-26: "I need to honor the open deal prices"): what its UEX listing
+  // advertises, read once per deal and kept, so repricing the listing here or editing it on UEX later does not change
+  // them. a = { deals: [{ id, idListing }], all } -> { dealId: { price, tiers } | null }; a deal whose listing could not
+  // be read is left out. all: true = these are all the open deals, so the others are forgotten.
+  handle('deals:terms', async (a) => {
+    const kept = store.data.dealTerms || (store.data.dealTerms = {}), out = {}; let changed = false;
+    const deals = ((a && a.deals) || []).filter((d) => d && Number(d.id) > 0 && Number(d.idListing) > 0);
+    for (let i = 0; i < deals.length; i += 4) {
+      await Promise.all(deals.slice(i, i + 4).map(async (d) => {
+        if (kept[d.id]) { out[d.id] = kept[d.id]; return; }
+        try {
+          const id = Number(d.idListing), s = listingSeen[id];
+          const t = (s && s.terms !== undefined && Date.now() - s.at < 1800000 ? s : await seeListing(id)).terms;
+          out[d.id] = t; if (t) { kept[d.id] = t; changed = true; }
+        } catch (e) { logger.warn('deals:terms', e, { id: d.id }); }
+      }));
+    }
+    if (a && a.all && deals.length) Object.keys(kept).forEach((k) => { if (!deals.some((d) => String(d.id) === k)) { delete kept[k]; changed = true; } });
+    if (changed) store.save();
+    return out;
   });
   // Deals tab: one deal's messages, and a reply. The renderer confirms every reply with the user before calling this.
   handle('deals:messages', async (a) => lookups().negotiationMessages(a.hash ? { hash: a.hash } : { id_negotiation: a.id }));

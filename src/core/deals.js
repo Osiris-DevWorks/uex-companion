@@ -122,6 +122,37 @@
     return body;
   }
 
+  /** The tier prices a UEX listing advertises in its description, as this app writes them ("Rare (7xx): 3,000,000 aUEC",
+   *  "Rare (700-799): …", "… : negotiable"): { price, tiers: [{ min, max, price (null = negotiable), ref }] } with
+   *  the bounds inclusive, 95x+ up to 1000. null when it lists no prices. */
+  function advertised(row) {
+    const RANGE = '(Below \\d{1,2}xx|\\d{1,3}x{1,2}(?:-\\d{1,3}x{1,2}|\\+)?|\\d{1,4}-\\d{1,4}|\\d{3,4}\\+?)';
+    const line = new RegExp('^(?:[^:(]*\\()?' + RANGE + '\\)?: (?:([\\d,]+) \\S+|(negotiable))(?: \\(.*\\))?$');
+    const lo = function (t) { return Number(t.replace(/x/g, '0')); }, hi = function (t) { return Number(t.replace(/x/g, '9')); };
+    const list = Number(row && row.price) || 0, tiers = [];
+    String((row && row.description) || '').split(/\r?\n/).forEach(function (text) {
+      const m = line.exec(text.trim()); if (!m) return;
+      const r = m[1], ends = r.split('-');
+      const min = /^Below/.test(r) ? 0 : lo(ends[0].replace('+', '')), max = /^Below/.test(r) ? lo(r.slice(6)) - 1 : /\+$/.test(r) ? 1000 : hi(ends[ends.length - 1]);
+      const price = m[2] ? Number(m[2].replace(/,/g, '')) : null;
+      if (max < min || tiers.some(function (t) { return t.min === min; })) return;
+      tiers.push({ min: min, max: max === 999 ? 1000 : max, price: price > 0 ? price : null });
+    });
+    if (!list || !tiers.some(function (t) { return t.price; })) return null;
+    // a range written as a tier can reach into the next band ("9xx" before "980+"): each ends where the next begins
+    tiers.sort(function (a, b) { return a.min - b.min; });
+    tiers.forEach(function (t, i) { if (tiers[i + 1]) t.max = Math.min(t.max, tiers[i + 1].min - 1); });
+    const ref = tiers.findIndex(function (t) { return t.price === list; });
+    tiers.forEach(function (t, i) { t.ref = i === ref; });
+    return { price: list, tiers: tiers };
+  }
+
+  /** The price in an order's price box: a number of 0 or more, or null when it is blank or not a price. */
+  function typedPrice(v) {
+    const t = String(v == null ? '' : v).trim(), n = Number(t);
+    return t && isFinite(n) && n >= 0 ? n : null;
+  }
+
   /** Things that can go on an order, matching every word of the query in any order (quotes ignored):
    *  your priced listings first, then blueprints you own, then the UEX catalog. src: { listings: [{ name, listing }],
    *  blueprints: [name], catalog: [{ id, name }], cover(name, item) -> the listing that sells it (a set or "All
@@ -393,5 +424,5 @@
   /** Tab-separated text of reqExport, for Copy (pastes into a spreadsheet as columns). */
   function reqText(grid) { return grid.map(function (r) { return r.map(function (v) { return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '); }).join('\t'); }).join('\n'); }
 
-  return { lineBonuses, SALE_AGREEMENT, toBeCrafted, withAgreement, matPrice, matCosts, matKey, unitFactor, REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
+  return { lineBonuses, SALE_AGREEMENT, toBeCrafted, withAgreement, matPrice, matCosts, matKey, unitFactor, REQ_COLUMNS, reqColumns, reqCosts, reqExport, reqText, reqQ, materialItem, materialOffers, closeList, DEFAULT_RULES, ruleKey, autoDue, fillTemplate, advertised, typedPrice, orderItems, normalize, openDeals, withoutGone, messages, turn, unread, lastTheirsAt, inbox, listingFor, chatUrl, listingUrl, replyPayload, CHAT_URL, INBOX_URL };
 });
