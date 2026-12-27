@@ -53,6 +53,8 @@ Every feature pushed to the release branch adds one section below, titled `#<iss
 - [ ] Open a deal you are selling; confirm the Order card has a Pickup section with Mon to Fri picked, 12:00 PM to 1:00 PM Eastern, and the Pacific, Eastern and GMT times beside it.
 - [ ] Type a location, add an item and press Copy; confirm the invoice shows Pickup and Available between the total and the sale agreement.
 - [ ] Press + Add weekend time; confirm next Saturday is filled in and Copy adds a line for it.
+- [ ] Tick Available now for and type 3; confirm the end time beside it is 3 hours from now in all three zones, and Copy lists it first under Available.
+- [ ] Untick it; confirm Copy leaves that line out.
 - [ ] Change the days and press Save as my defaults; confirm another deal starts with that location, days and time, without the weekend time.
 - [ ] Untick Add to invoice; confirm Copy leaves the pickup lines out.
 - [ ] Open a deal where you are the buyer; confirm there is no Pickup section.

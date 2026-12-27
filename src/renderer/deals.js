@@ -638,6 +638,20 @@
       box.appendChild(h('div', { class: 'row' }, h('span', { class: 'k', text: 'Eastern time' }), time(p, 'from', paintWeek, 'From (Eastern time)'), 'to', time(p, 'to', paintWeek, 'To (Eastern time)'), wz));
       paintWeek();
 
+      // Available now for N hours (Amr 2026-12-27, mockup approved): counts from the tick or the last change of the hours.
+      const nz = h('span', { class: 'small muted' }), live = !!PK.untilText(p.now);
+      const nowOn = h('input', { type: 'checkbox', checked: live });
+      const hrs = h('input', { type: 'number', min: 0.5, max: 24, step: 0.5, value: (p.now && p.now.hours) || 2, title: 'Hours from now' });
+      const paintNow = function () {
+        const t = PK.untilText(p.now);
+        nz.textContent = t ? 'Until ' + t : p.now ? 'Time is up: left out' : nowOn.checked ? 'Type the hours: left out' : '';
+      };
+      const setNow = function () { p.now = nowOn.checked ? PK.startNow(hrs.value) : null; set(); paintNow(); };
+      nowOn.addEventListener('change', setNow);
+      hrs.addEventListener('input', function () { if (nowOn.checked) setNow(); });
+      box.appendChild(h('div', { class: 'row' }, h('span', { class: 'k', text: 'Right now' }), h('label', { class: 'chk' }, nowOn, 'Available now for'), hrs, 'hours', nz));
+      paintNow();
+
       p.extra.forEach(function (x, i) {
         const z = h('span', { class: 'small muted' });
         const paint = function () { z.textContent = PK.passed(x) ? 'Already passed: left out' : zones(x.date, x); };
@@ -651,7 +665,7 @@
       box.appendChild(h('div', { class: 'row' },
         h('button', { class: 'b sm', text: '+ Add weekend time', onclick: function () { p.extra.push({ date: PK.nextWeekend(p.extra), from: PK.DEFAULTS.from, to: PK.DEFAULTS.to }); again(); } }),
         h('div', { class: 'spacer' }),
-        h('button', { class: 'b sm', text: 'Use my defaults', title: 'Puts your default location, days and time back and removes the one-off times', onclick: function () { delete o.pickup; save(); draw(); } }),
+        h('button', { class: 'b sm', text: 'Use my defaults', title: 'Puts your default location, days and time back and removes available now and the one-off times', onclick: function () { delete o.pickup; save(); draw(); } }),
         h('button', { class: 'b sm', text: 'Save as my defaults', title: 'New invoices start with this location, days and time', onclick: async function () {
           const def = PK.defaults(p), locs = PK.remember(S.settings.pickupLocations, p.location);
           const r = await bridge.saveSettings({ settings: { pickup: def, pickupLocations: locs } });
@@ -659,7 +673,7 @@
           S.settings.pickup = def; S.settings.pickupLocations = locs;
           draw('Saved. New invoices start with this location, days and time.');
         } })));
-      box.appendChild(h('div', { class: 'small muted', text: message || 'One-off times stay on this invoice only.' }));
+      box.appendChild(h('div', { class: 'small muted', text: message || 'Available now and one-off times stay on this invoice only.' }));
     }
   }
 

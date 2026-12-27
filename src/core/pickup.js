@@ -1,6 +1,7 @@
 /* Pickup location and availability on invoices (Amr 2026-12-27). UMD: Node and renderer.
  *
- * A pickup is { on, location, days: [0-6, 0 = Sunday], from, to, extra: [{ date, from, to }] }. Times are 'HH:MM' on an
+ * A pickup is { on, location, days: [0-6, 0 = Sunday], from, to, extra: [{ date, from, to }],
+ * now: { hours, until } or null }. Times are 'HH:MM' on an
  * Eastern clock (Amr's) and are shown in Pacific, Eastern and GMT. They follow daylight saving: noon stays noon in New
  * York all year, the labels turn to PDT / EDT in summer and the GMT time moves. Weekly times use the offsets of the day
  * the invoice is written, one-off dates those of their own day. An end at or before the start is on the next day.
@@ -38,13 +39,29 @@
   function span(date, from, to) { return { start: moment(date, from), end: moment(to <= from ? addDays(date, 1) : date, to) }; }
 
   function clock(p, half) { return (p.hour % 12 || 12) + (p.minute ? ':' + pad(p.minute) : '') + (half ? (p.hour < 12 ? ' AM' : ' PM') : ''); }
+  const zoneName = function (ms, z) { return offset(ms, z.tz) === z.offset * HOUR ? z.std : z.dst; };
+  /** "Available now for N hours": counts from `now`, ends on a 5-minute mark. Null when hours is not over 0. */
+  function startNow(hours, now) {
+    const n = Math.min(24, Number(hours));
+    return n > 0 ? { hours: n, until: Math.round(((now == null ? Date.now() : now) + n * HOUR) / 300000) * 300000 } : null;
+  }
+  /** '5:40 PM PST / 8:40 PM EST / 1:40 AM GMT (next day)', days counted from today in Eastern; '' once it is over. */
+  function untilText(x, now) {
+    const at = now == null ? Date.now() : now;
+    if (!x || !(x.until > at)) return '';
+    const home = dayOf(parts(at, HOME));
+    return ZONES.map(function (z) {
+      const p = parts(x.until, z.tz), shift = Math.round((dayOf(p) - home) / DAY);
+      return clock(p, true) + ' ' + zoneName(x.until, z) + (shift > 0 ? ' (next day)' : shift < 0 ? ' (day before)' : '');
+    }).join(' / ');
+  }
   /** '9-10 AM PST / 12-1 PM EST / 5-6 PM GMT'; '' when a time is missing or both are the same. */
   function zoneText(date, from, to) {
     if (!isDate(date) || !isTime(from) || !isTime(to) || from === to) return '';
     const s = span(date, from, to), home = Date.parse(date + 'T00:00:00Z');
     return ZONES.map(function (z) {
       const a = parts(s.start, z.tz), b = parts(s.end, z.tz), shift = Math.round((dayOf(a) - home) / DAY);
-      return clock(a, (a.hour < 12) !== (b.hour < 12)) + '-' + clock(b, true) + ' ' + (offset(s.start, z.tz) === z.offset * HOUR ? z.std : z.dst) +
+      return clock(a, (a.hour < 12) !== (b.hour < 12)) + '-' + clock(b, true) + ' ' + zoneName(s.start, z) +
         (shift > 0 ? ' (next day)' : shift < 0 ? ' (day before)' : '');
     }).join(' / ');
   }
@@ -65,8 +82,8 @@
     const s = saved || {};
     return { location: String(s.location || ''), days: (Array.isArray(s.days) ? s.days : DEFAULTS.days).slice(), from: isTime(s.from) ? s.from : DEFAULTS.from, to: isTime(s.to) ? s.to : DEFAULTS.to };
   }
-  /** A new invoice's pickup: the defaults, no one-off times. */
-  function fresh(saved) { return Object.assign({ on: true }, defaults(saved), { extra: [] }); }
+  /** A new invoice's pickup: the defaults, no one-off times, not available now. */
+  function fresh(saved) { return Object.assign({ on: true }, defaults(saved), { extra: [], now: null }); }
   /** The next Saturday or Sunday after today and after any one-off date already there. */
   function nextWeekend(extra, now) {
     let d = (extra || []).reduce(function (a, x) { return isDate(x.date) && x.date > a ? x.date : a; }, today(now));
@@ -78,6 +95,8 @@
     if (!p || !p.on) return '';
     const out = [], loc = String(p.location || '').trim(), times = [];
     if (loc) out.push('Pickup: ' + loc);
+    const until = untilText(p.now, now);
+    if (until) times.push('* ' + dateText(today(now)) + ': now until ' + until);
     const days = daysText(p.days), week = zoneText(today(now), p.from, p.to);
     if (days && week) times.push('* ' + days + ': ' + week);
     (p.extra || []).filter(function (x) { return zoneText(x.date, x.from, x.to) && !passed(x, now); })
@@ -92,5 +111,5 @@
     return [loc].concat(old.filter(function (x) { return x.toLowerCase() !== loc.toLowerCase(); })).slice(0, 20);
   }
 
-  return { DEFAULTS, WEEK, DAY_NAMES, zoneText, daysText, dateText, passed, defaults, fresh, nextWeekend, text, remember, today };
+  return { DEFAULTS, WEEK, DAY_NAMES, startNow, untilText, zoneText, daysText, dateText, passed, defaults, fresh, nextWeekend, text, remember, today };
 });

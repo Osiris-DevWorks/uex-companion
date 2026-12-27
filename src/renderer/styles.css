@@ -237,6 +237,6 @@ label.chk.reqdeal { align-items: flex-start; padding: 3px 0; }
 .order .small.ok { color: var(--ok); } .order .small.warn { color: var(--warn); }
 .pickup { border-top: 1px solid var(--line); margin: 12px 0; padding-top: 10px; display: flex; flex-direction: column; gap: 9px; }
 .pickup h3 { margin: 0; font-size: 14px; } .pickup .k { width: 92px; flex: none; color: var(--muted); font-size: 13px; }
-.pickup input[type=text] { flex: 1; min-width: 180px; width: auto; } .pickup input[type=time], .pickup input[type=date] { color-scheme: dark; } .pickup input[type=time] { width: 122px; } .pickup input[type=date] { width: 150px; }
+.pickup input[type=text] { flex: 1; min-width: 180px; width: auto; } .pickup input[type=time], .pickup input[type=date] { color-scheme: dark; } .pickup input[type=time] { width: 122px; } .pickup input[type=date] { width: 150px; } .pickup input[type=number] { width: 64px; }
 .pickup .days { display: inline-flex; flex-wrap: wrap; } .pickup .days .b { border-radius: 0; padding: 5px 10px; }
 .pickup .days .b:first-child { border-radius: 4px 0 0 4px; } .pickup .days .b:last-child { border-radius: 0 4px 4px 0; }

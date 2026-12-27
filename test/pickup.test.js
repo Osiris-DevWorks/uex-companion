@@ -49,3 +49,17 @@ test('pickup: saved defaults and suggested locations', () => {
   assert.deepEqual(K.remember(['Orison', 'Area18'], 'area18 '), ['area18', 'Orison']);
   assert.deepEqual(K.remember(['Orison'], ' '), ['Orison']);
 });
+
+test('pickup: available now for N hours ends at a fixed time and drops when over', () => {
+  const now = Date.parse('2026-12-27T23:41:00Z'), p = K.fresh(); // 6:41 PM EST
+  p.now = K.startNow(2, now);
+  assert.equal(K.text(p, now), 'Available:\n* Sun, Dec 27: now until 5:40 PM PST / 8:40 PM EST / 1:40 AM GMT (next day)\n* Mon-Fri: 9-10 AM PST / 12-1 PM EST / 5-6 PM GMT');
+  assert.match(K.text(p, now + 3600000), /now until 5:40 PM PST/);
+  assert.doesNotMatch(K.text(p, now + 2 * 3600000), /now until/);
+  assert.match(K.untilText(K.startNow(8, now), now), /^11:40 PM PST \/ 2:40 AM EST \(next day\)/);
+  assert.equal(K.untilText(K.startNow(0.5, SUMMER), SUMMER), '8:30 AM PDT / 11:30 AM EDT / 3:30 PM GMT');
+  for (const bad of ['', 0, -1, 'x', null]) assert.equal(K.startNow(bad, now), null);
+  assert.equal(K.startNow(99, now).hours, 24);
+  assert.equal(K.fresh(K.defaults(p)).now, null);
+  assert.equal(K.untilText(undefined, now), ''); // orders saved before this existed
+});
