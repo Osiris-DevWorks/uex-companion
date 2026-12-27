@@ -7,7 +7,7 @@
  * background refresh (every few minutes, app.js) costs one call when nothing changed. */
 (function () {
   'use strict';
-  const h = ui.h, D = UEX.deals, L = UEX.listing, P = UEX.pricing;
+  const h = ui.h, D = UEX.deals, L = UEX.listing, P = UEX.pricing, PK = UEX.pickup;
   const REFRESH_MS = 5 * 60000;
   // UEX never closes a deal nobody finished, so years of dead ones count as open. Messages are read in the
   // background only for deals with activity in the last ACTIVE_DAYS; older ones load when you open them.
@@ -541,7 +541,7 @@
       if (x.lines.length && !x.createdAt) { x.createdAt = Date.now(); try { localStorage.setItem(ORDER_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ } }
       return x;
     }
-    if (o.lines.length || Number(o.discountPct)) all[id] = o; else delete all[id];
+    if (o.lines.length || Number(o.discountPct) || o.pickup) all[id] = o; else delete all[id];
     try { localStorage.setItem(ORDER_KEY, JSON.stringify(all)); } catch (e) { /* storage full */ }
     return o;
   }
@@ -590,7 +590,80 @@
     const b = t ? t.bands[x.band >= 0 ? x.band : t.refBand] : !l ? P.STD_BANDS[x.band] : null;
     return b && (x.q == null || Number(x.q) === Number(b.min)) ? b : null; // the table changed since the line was added
   }
-  /** The invoice as sent: with the primary bonuses of items to be crafted, the secondary-bonus note and the sale agreement (Amr 2026-12-25) when you are selling and any line is still to be
+  /** An order's pickup: its own once you change it there, else your defaults (settings.pickup). */
+  const pickupOf = function (o) { return o.pickup || PK.fresh(S.settings.pickup); };
+  /** Called when an invoice is sent or copied: its location is suggested on later ones. */
+  function rememberLocation(d, o) {
+    const p = pickupOf(o);
+    if (d.role !== 'seller' || !p.on || !p.location.trim()) return;
+    S.settings.pickupLocations = PK.remember(S.settings.pickupLocations, p.location);
+    bridge.saveSettings({ settings: { pickupLocations: S.settings.pickupLocations } });
+  }
+  /** The Pickup section of the Order card (Amr 2026-12-27, mockup approved): location, weekly days and time, and one-off
+   *  (weekend) times that stay on this order. Text and zones come from core/pickup.js. */
+  function pickupSection(o, save) {
+    const box = h('div', { class: 'pickup' });
+    draw();
+    return box;
+
+    function draw(message) {
+      const p = JSON.parse(JSON.stringify(pickupOf(o)));
+      const set = function () { o.pickup = p; save(); };
+      const again = function () { set(); draw(); };
+      const time = function (obj, key, paint, label) {
+        const el = h('input', { type: 'time', value: obj[key], title: label });
+        el.addEventListener('input', function () { obj[key] = el.value; set(); paint(); });
+        return el;
+      };
+      const zones = function (date, x) {
+        return PK.zoneText(date, x.from, x.to) || (x.from && x.from === x.to ? 'Start and end are the same: left out' : 'Not complete: left out');
+      };
+      box.textContent = '';
+      const on = h('input', { type: 'checkbox', checked: !!p.on });
+      on.addEventListener('change', function () { p.on = on.checked; set(); });
+      box.appendChild(h('div', { class: 'row' }, h('h3', { text: 'Pickup' }), h('div', { class: 'spacer' }), h('label', { class: 'chk' }, on, 'Add to invoice')));
+
+      const loc = h('input', { type: 'text', value: p.location, placeholder: 'Where the buyer picks it up', list: 'pickuplocs' });
+      loc.addEventListener('input', function () { p.location = loc.value; set(); });
+      box.appendChild(h('div', { class: 'row' }, h('span', { class: 'k', text: 'Location' }), loc,
+        h('datalist', { id: 'pickuplocs' }, (S.settings.pickupLocations || []).map(function (x) { return h('option', { value: x }); }))));
+
+      box.appendChild(h('div', { class: 'row' }, h('span', { class: 'k', text: 'Every week' }), h('span', { class: 'days' }, PK.WEEK.map(function (d) {
+        const at = p.days.indexOf(d);
+        return h('button', { class: 'b sm' + (at >= 0 ? ' on' : ''), text: PK.DAY_NAMES[d], 'aria-pressed': at >= 0 ? 'true' : 'false', onclick: function () { if (at >= 0) p.days.splice(at, 1); else p.days.push(d); again(); } });
+      }))));
+
+      const wz = h('span', { class: 'small muted' });
+      const paintWeek = function () { wz.textContent = p.days.length ? zones(PK.today(), p) : 'No days picked: left out'; };
+      box.appendChild(h('div', { class: 'row' }, h('span', { class: 'k', text: 'Eastern time' }), time(p, 'from', paintWeek, 'From (Eastern time)'), 'to', time(p, 'to', paintWeek, 'To (Eastern time)'), wz));
+      paintWeek();
+
+      p.extra.forEach(function (x, i) {
+        const z = h('span', { class: 'small muted' });
+        const paint = function () { z.textContent = PK.passed(x) ? 'Already passed: left out' : zones(x.date, x); };
+        const date = h('input', { type: 'date', value: x.date, title: 'Date' });
+        date.addEventListener('input', function () { x.date = date.value; set(); paint(); });
+        box.appendChild(h('div', { class: 'row' }, h('span', { class: 'k', text: 'One-off' }), date, time(x, 'from', paint, 'From (Eastern time)'), 'to', time(x, 'to', paint, 'To (Eastern time)'),
+          h('button', { class: 'b sm', text: '✕', title: 'Remove', onclick: function () { p.extra.splice(i, 1); again(); } }), z));
+        paint();
+      });
+
+      box.appendChild(h('div', { class: 'row' },
+        h('button', { class: 'b sm', text: '+ Add weekend time', onclick: function () { p.extra.push({ date: PK.nextWeekend(p.extra), from: PK.DEFAULTS.from, to: PK.DEFAULTS.to }); again(); } }),
+        h('div', { class: 'spacer' }),
+        h('button', { class: 'b sm', text: 'Use my defaults', title: 'Puts your default location, days and time back and removes the one-off times', onclick: function () { delete o.pickup; save(); draw(); } }),
+        h('button', { class: 'b sm', text: 'Save as my defaults', title: 'New invoices start with this location, days and time', onclick: async function () {
+          const def = PK.defaults(p), locs = PK.remember(S.settings.pickupLocations, p.location);
+          const r = await bridge.saveSettings({ settings: { pickup: def, pickupLocations: locs } });
+          if (!r.ok) { ui.toast(r.error, 'err'); return; }
+          S.settings.pickup = def; S.settings.pickupLocations = locs;
+          draw('Saved. New invoices start with this location, days and time.');
+        } })));
+      box.appendChild(h('div', { class: 'small muted', text: message || 'One-off times stay on this invoice only.' }));
+    }
+  }
+
+  /** The invoice as sent: with the pickup details, the primary bonuses of items to be crafted, the secondary-bonus note and the sale agreement (Amr 2026-12-25) when you are selling and any line is still to be
    *  crafted. A line without a listing is looked up as a blueprint, owned ones first; if that fails, a toast says so. */
   async function fullInvoice(d, o) {
     if (d.role !== 'seller') return invoiceText(o);
@@ -616,7 +689,8 @@
       return D.lineBonuses(c.via ? null : c.craft, lineBand(x), UEX.crafting);
     }));
     const note = lines.some(function (b) { return b.secondary; }) ? UEX.crafting.secondaryNote() : '';
-    return D.withAgreement(invoiceText(o, lines.map(function (b) { return b.text; }), note), any);
+    const pickup = PK.text(pickupOf(o));
+    return D.withAgreement(invoiceText(o, lines.map(function (b) { return b.text; }), note) + (pickup ? '\n\n' + pickup : ''), any);
   }
 
   function orderCard(d, dealListing, ta, sendText) {
@@ -776,17 +850,19 @@
       const sendBtn = h('button', { class: 'b sm primary', text: 'Send invoice…', disabled: !o.lines.length, onclick: async function () {
         sendBtn.disabled = true; // the blueprint check can take a moment; no second click meanwhile
         let text; try { text = await fullInvoice(d, o); } finally { sendBtn.disabled = false; }
+        rememberLocation(d, o);
         sendText(text, sendBtn);
       } });
+      if (d.role === 'seller') card.appendChild(pickupSection(o, save));
       card.appendChild(h('div', { class: 'row' }, h('div', { class: 'spacer' }),
         o.lines.length ? h('button', { class: 'b sm', text: 'Clear order', onclick: async function () {
-          if (!(await ui.confirmBox('Clear this order?', 'Removes every line and the discount for this deal.', 'Clear'))) return;
-          o.lines = []; o.discountPct = 0; save(); draw();
+          if (!(await ui.confirmBox('Clear this order?', 'Removes every line, the discount and any pickup changes for this deal.', 'Clear'))) return;
+          o.lines = []; o.discountPct = 0; delete o.pickup; save(); draw();
         } }) : null,
-        h('button', { class: 'b sm', text: 'Copy', disabled: !o.lines.length, onclick: async function () { ui.copy(await fullInvoice(d, o)); } }),
+        h('button', { class: 'b sm', text: 'Copy', disabled: !o.lines.length, onclick: async function () { ui.copy(await fullInvoice(d, o)); rememberLocation(d, o); } }),
         h('button', { class: 'b sm', text: 'Put in reply', disabled: !o.lines.length, title: 'Adds the invoice to the reply box to edit before sending', onclick: async function () {
           const text = await fullInvoice(d, o);
-          ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + text; draft(d.id, ta.value); ta.focus();
+          ta.value = (ta.value.trim() ? ta.value.replace(/\s+$/, '') + '\n\n' : '') + text; draft(d.id, ta.value); ta.focus(); rememberLocation(d, o);
         } }), sendBtn));
       const matsEl = h('div', { class: 'ordermats' });
       card.appendChild(matsEl);
