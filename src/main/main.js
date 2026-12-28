@@ -233,11 +233,29 @@ function register() {
   // start, so a listing UEX only hid for a while comes back. known: true answers from memory, without calling UEX.
   const listingSeen = {};
   (store.data.goneListings || []).forEach((id) => { listingSeen[id] = { gone: true, at: 0, old: true }; });
-  // Asks UEX for one listing and notes whether it is still there and the prices it advertises.
+  // UEX can also hide a whole account's listings (2026-12-12 and 2026-12-27: none of Amr's 100 live listings came back,
+  // and every open deal vanished from the tab). So a listing the app has as live is only gone while UEX still shows
+  // others of yours; when it shows none, or cannot say, the deal stays.
+  const livePost = (id) => store.data.listings.some((l) => (l.posted || []).some((p) => Number(p.id_listing) === id && p.production && (!p.expires || p.expires > Date.now())));
+  let mineShown = null; // { at, shown: Promise<boolean> }, shared by the lookups of one round
+  const myListingsShown = () => {
+    if (!mineShown || Date.now() - mineShown.at > 60000) {
+      mineShown = { at: Date.now(), shown: (async () => {
+        const c = lookups(), name = await myUsername(c);
+        if (!name) { myName = null; return false; } // asked again next time
+        const rows = await c.listings({ username: name });
+        return Array.isArray(rows) && rows.length > 0;
+      })().catch((e) => { logger.warn('deals:listingsGone', e); return false; }) };
+    }
+    return mineShown.shown;
+  };
+  // Asks UEX for one listing and notes whether it is still there and the prices it advertises (terms: undefined when
+  // the listing is hidden, so its prices could not be read).
   const seeListing = async (id) => {
     // ?id= answers with the listing itself (an object) when it exists, an empty list when it does not
     const d = await lookups().listings({ id: id }), rows = Array.isArray(d) ? d : d ? [d] : [];
     const row = rows.find((r) => r && Number(r.id) === id);
+    if (!row && livePost(id) && !(await myListingsShown())) return (listingSeen[id] = { gone: false, at: Date.now() });
     return (listingSeen[id] = { gone: !row, at: Date.now(), terms: row ? dealsLib.advertised(row) : null });
   };
   handle('deals:listingsGone', async (a) => {
@@ -249,7 +267,11 @@ function register() {
         catch (e) { logger.warn('deals:listingsGone', e, { id: id }); }
       }));
     }
-    const gone = {}; ids.forEach((id) => { if (listingSeen[id] && listingSeen[id].gone) gone[id] = true; });
+    const gone = {}; ids.forEach((id) => {
+      const c = listingSeen[id];
+      // a remembered one the app has as live is shown until this start's check has confirmed it
+      if (c && c.gone && !(c.old && livePost(id))) gone[id] = true;
+    });
     // remember only what the open deals still use, so the list cannot grow forever
     const keep = Object.keys(gone).map(Number).sort((x, y) => x - y);
     if (todo.length && !(a && a.known) && JSON.stringify(keep) !== JSON.stringify(store.data.goneListings || [])) { store.data.goneListings = keep; store.save(); }
@@ -268,6 +290,7 @@ function register() {
         try {
           const id = Number(d.idListing), s = listingSeen[id];
           const t = (s && s.terms !== undefined && Date.now() - s.at < 1800000 ? s : await seeListing(id)).terms;
+          if (t === undefined) return; // hidden by UEX: could not be read
           out[d.id] = t; if (t) { kept[d.id] = t; changed = true; }
         } catch (e) { logger.warn('deals:terms', e, { id: d.id }); }
       }));
