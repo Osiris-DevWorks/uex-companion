@@ -216,3 +216,26 @@ test('deals:listingsGone: listings UEX no longer returns are gone; failed checks
   assert.equal(asked.length, n, 'known: answers without calling UEX');
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(userData, 'data.json'), 'utf8')).goneListings, [2], 'remembered for the next start');
 });
+
+test('deals:listingsGone: when UEX hides all your listings, deals on your live ones stay', async () => {
+  await call('creds:set', { token: 'T', secret: 'x'.repeat(40) });
+  const before = (await call('store:load')).data.listings;
+  const post = (id, more) => ({ id: 'h' + id, posted: [Object.assign({ id_listing: id, production: true, expires: Date.now() + 86400000 }, more)] });
+  await call('store:saveListings', { listings: [post(301), post(302, { expires: Date.now() - 1000 }), post(304)] });
+  let mine = [];
+  global.fetch = async (url) => {
+    const u = new URL(url);
+    const data = u.pathname.endsWith('/user') ? { username: 'me' } : u.searchParams.get('username') ? mine : false;
+    return { ok: true, status: 200, text: async () => JSON.stringify({ status: 'ok', data }) };
+  };
+  const r = await call('deals:listingsGone', { ids: [301, 302, 303] });
+  assert.deepEqual(r.data, { 302: true, 303: true }, 'the live one stays; expired and unknown ones are gone');
+  const t = await call('deals:terms', { deals: [{ id: 9, idListing: 301 }] });
+  assert.equal(9 in t.data, false, 'a hidden listing\'s prices count as unread, not as none advertised');
+  const now = Date.now; Date.now = () => now() + 120000;
+  try {
+    mine = [{ id: 999 }];
+    assert.deepEqual((await call('deals:listingsGone', { ids: [304] })).data, { 304: true }, 'others of yours are shown: this one was deleted');
+  } finally { Date.now = now; }
+  await call('store:saveListings', { listings: before });
+});

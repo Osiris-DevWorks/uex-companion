@@ -23,6 +23,11 @@ Every feature pushed to the release branch adds one section below, titled `#<iss
 - [ ] Wait until the messages are read and about 30 seconds more; confirm the list matches the open negotiations on the UEX website (no deals on deleted listings).
 - [ ] Restart the app; confirm no deal on a deleted listing shows, even briefly.
 
+## Open deals while UEX hides your listings
+
+- [ ] While UEX shows none of your listings publicly, start the app and open Deals; confirm open deals on listings under Published listings show, and are still there a minute later.
+- [ ] Delete a listing that has an open deal while your other listings are visible on UEX; confirm the deal leaves the list after a restart.
+
 ## Secondary upcharge
 
 - [ ] Open a crafted listing with secondary bonuses; confirm the Pricing card shows Upcharge % (free, 5, 10, 20, 50, 100) and an Upcharge price row that follows the "item at" tier you pick.
